@@ -59,10 +59,10 @@ export const metadata: Metadata = {
       {
         // A new file name when the image changes, so link previews that
         // cached the old one fetch it fresh.
-        url: "/og-image-v4.jpg",
+        url: "/og-image-v5.jpg",
         width: 1200,
         height: 630,
-        alt: "Andrew Li, software engineer, aiming for space, above eastern North America at night with a satellite in orbit",
+        alt: "Andrew Li, software engineer working on edge AI, above eastern North America at night with a satellite in orbit",
       },
     ],
     type: "website",
@@ -71,7 +71,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Andrew Li",
     description: DESCRIPTION,
-    images: ["/og-image-v4.jpg"],
+    images: ["/og-image-v5.jpg"],
   },
 };
 
