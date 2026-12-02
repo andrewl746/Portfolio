@@ -4,14 +4,16 @@ import { Analytics } from "@vercel/analytics/next";
 import { SITE } from "@/lib/content";
 import "./globals.css";
 
-// With its optical size axis: the same face draws the small headings sturdy
-// and the name on the first screen, a third of the window tall, with the
-// fine contrast of a display cut. The name's placement on the Earth's limb
-// is measured from that cut (lib/earth/coast.ts).
+// With its optical size axis: the same face draws the reading text and small
+// headings sturdy and the name on the first screen, a third of the window
+// tall, with the fine contrast of a display cut. The name's placement on the
+// Earth's limb is measured from that cut (lib/earth/coast.ts). The italic is
+// for captions and the line under each section's title.
 const fraunces = Fraunces({
   variable: "--font-fraunces",
   subsets: ["latin"],
   axes: ["opsz"],
+  style: ["normal", "italic"],
 });
 
 const jetbrainsMono = JetBrains_Mono({
@@ -87,11 +89,20 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        {/* Runs before first paint: marks JS as available so animated content
-            can wait for its animation instead of flashing the final state. */}
+        {/* Runs before first paint. It marks JS as available, so animated
+            content can wait for its animation instead of flashing the final
+            state. It holds the page still from the first paint (m-pre), not
+            only once the scene's code has run, and lets it go after 4 s if
+            the scene never takes over. And it marks when the loading line is
+            due (m-due): 0.9 s after the page was asked for, however late the
+            first paint comes. The styles for all three are in globals.css. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: "document.documentElement.classList.add('js')",
+            __html:
+              "(function(){var h=document.documentElement.classList;h.add('js','m-pre');" +
+              "setTimeout(function(){h.remove('m-pre')},4000);" +
+              "var due=function(){h.add('m-due')},left=900-performance.now();" +
+              "if(left<=0)due();else setTimeout(due,left)})()",
           }}
         />
       </head>

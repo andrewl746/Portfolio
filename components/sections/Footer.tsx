@@ -11,7 +11,7 @@ const UPDATED = new Date().toLocaleDateString("en-US", {
 // be forgotten.
 export default function Footer() {
   return (
-    <footer className="flex flex-wrap justify-between gap-x-6 gap-y-2 border-t border-line pt-4 text-[10px] uppercase tracking-[0.1em] text-faint">
+    <footer className="flex flex-wrap justify-between gap-x-6 gap-y-2 border-t border-line pt-4 text-[10px] uppercase tracking-[0.1em] text-faint m-foot">
       <span>© {new Date().getFullYear()} Andrew Li.</span>
       <span>Updated {UPDATED}</span>
     </footer>

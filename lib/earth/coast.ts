@@ -5,9 +5,12 @@
 // Atlantic and south through the night, always looking back at the coast, and
 // lands it exactly on the Contact finale's view. The Earth is drawn over the
 // page, so the name sets behind it and every section rises from behind it.
+// Over the finale's view the Contact pass is drawn: Waterloo's pin and the
+// link to the satellite passing over it (contact.ts).
 //
 // The page marks the elements this needs with data-scene attributes
 // (app/page.tsx and the section components).
+import { createContactPass } from "./contact";
 import { clamp01, easeInOut, easeOut, ecef, mix, smoothstep, DEG } from "./math";
 import { createEarthRenderer } from "./renderer";
 import { createStage, type Moment, type Shot } from "./stage";
@@ -34,6 +37,24 @@ const SUNK = 0.0715;
 const PEAK = 1.3;
 const SETTLE = 0.6;
 const LIFT = 0.08;
+/** As it sets, the name sinks until the Earth covers all of it. How far that
+ *  is comes from its own outline: only three places on it can be the last to
+ *  go, the top of the d near the middle, the peak of the A, and the dot of
+ *  the i at the far end. Each is how far out from the middle it stands, as a
+ *  share of half the name's width, and how high above the baseline, in name
+ *  sizes. Out is a share of the width, not of the size, because Fraunces
+ *  draws wider letters at small sizes (the name is 3.67 sizes wide on a
+ *  laptop and 4.19 on a 320 px phone). Measured like CAPS and BASELINE, and
+ *  to be measured again with them. */
+const LAST_OUT: [number, number][] = [
+  [0.26, 0.75],
+  [0.925, 0.715],
+  [0.995, 0.685],
+];
+/** The last of the name is behind the Earth this far through the first
+ *  screen's scroll, 0 to 1. It is hidden only at the very end of it, with
+ *  nothing left in sight to vanish. */
+const SET_BY = 0.985;
 /** The loading line shows once the page has been loading this long, ms (as in
  *  the styles), and then stays up at least this long. */
 const LINE_AFTER = 900;
@@ -42,6 +63,9 @@ const LINE_LEAST = 800;
 const NAME_MARGIN = 12;
 /** Sky kept clear between the last line of Contact and the Earth's glow, px. */
 const CONTACT_CLEAR = 14;
+/** While reading, the top of the Earth stands this far down the window, on
+ *  upright screens as on landscape ones. */
+const FLOOR = 0.84;
 
 // --- The camera's night ---------------------------------------------------------------
 // Only a strip of the Earth shows while reading, and a strip is the far
@@ -111,12 +135,15 @@ export function startCoast({
   root,
   earth,
   face,
+  contact,
   plate,
   needPlate,
 }: {
   root: HTMLElement;
   earth: HTMLCanvasElement;
   face: HTMLCanvasElement;
+  /** The Contact pass's canvas (contact.ts). */
+  contact: HTMLCanvasElement;
   plate: HTMLElement;
   needPlate: () => void;
 }): () => void {
@@ -152,6 +179,8 @@ export function startCoast({
     gap: number;
     heroY: number;
     bandY: number | null;
+    /** Half the name's width as it is drawn, px. */
+    half: number;
   } | null = null;
   const measureHero = () => {
     box = {
@@ -199,7 +228,9 @@ export function startCoast({
       bandY = Math.min(heroY + Math.min(220, Math.max(tiny ? 40 : 96, 0.45 * free)), heroH - (tiny ? 16 : 32) - b.band);
       if (!tiny) bandY = Math.max(bandY, heroY + 40); // on a very small screen it runs off the bottom sooner than up over the name
     }
-    lay = { W, H, size, gap, heroY, bandY };
+    // (If the name can't be measured, its width on a laptop serves, 3.68 sizes.)
+    const half = ((widthPerPx > 0 ? widthPerPx : 1 / 0.245 - 0.4) * size) / 2;
+    lay = { W, H, size, gap, heroY, bandY, half };
     return lay;
   }
 
@@ -216,12 +247,12 @@ export function startCoast({
     contactBottom = lastLine ? offsetWithin(lastLine, end) + lastLine.offsetHeight : 0;
   };
   function floorAt(H: number, portrait: boolean) {
-    if (portrait) return H * 0.87;
-    return Math.min(H * 0.9, Math.max(H * 0.84, tallest ? 64 + tallest + 0.1 * H : 0));
+    if (portrait) return H * FLOOR;
+    return Math.min(H * 0.9, Math.max(H * FLOOR, tallest ? 64 + tallest + 0.1 * H : 0));
   }
 
   // What pose() worked out that place() needs.
-  let v = { pinLen: 1, heroY: 0, apexY: 0, size: 0, gap: 0, glow: 0, under: 0, bandY: null as number | null };
+  let v = { pinLen: 1, heroY: 0, apexY: 0, size: 0, gap: 0, glow: 0, under: 0, depth: 0, bandY: null as number | null };
 
   function pose(m: Moment): Shot {
     const { W, H, y, max, p, portrait } = m;
@@ -230,7 +261,7 @@ export function startCoast({
     // Off Newfoundland, looking south-west down the coast: ocean on the left,
     // the lit coast running to the limb.
     const hero: Pose = { ...aim(50, -52, 2700, 232, 42), roll: 0, f: (portrait ? 0.90202 : 0.80017) * W, apex: [W / 2, 0] };
-    const { size, heroY, gap, bandY } = heroLayout(W, H, portrait, hero, m.gl);
+    const { size, heroY, gap, bandY, half } = heroLayout(W, H, portrait, hero, m.gl);
     hero.apex = [W / 2, heroY];
     const fin = finalePose(W, H);
     // No WebGL: the image can't sit higher than the finale has it. That is
@@ -258,7 +289,17 @@ export function startCoast({
     // own height, and as much again as the limb has dropped away by the ends
     // of the name, where the first and last letters stand.
     const under = (BASELINE + 0.04) * size + limbDrop(hero, size / 0.49);
-    v = { pinLen, heroY: hero.apex[1], apexY, size, gap, glow, under, bandY };
+    // And how far down it has to sink, as the page scrolls, for the Earth to
+    // cover all of it with the camera where it is now. Each of the last
+    // places to go has to sink its own height, and as far again as the limb
+    // has dropped away where it stands, or as far as the bottom of the window
+    // if that comes first: on a laptop the limb has curved below the window
+    // by the ends of the name, and the peak of the A leaves through the
+    // bottom edge.
+    const depth =
+      0.012 * size +
+      Math.max(...LAST_OUT.map(([out, high]) => high * size + Math.min(limbDrop(cam, out * half), H - apexY)));
+    v = { pinLen, heroY: hero.apex[1], apexY, size, gap, glow, under, depth, bandY };
     return {
       ...cam,
       apex: [W / 2, apexY],
@@ -282,23 +323,25 @@ export function startCoast({
 
   function place(m: Moment) {
     const { y, time } = m;
-    const { pinLen, heroY, apexY, size, gap, glow, under, bandY } = v;
+    const { pinLen, heroY, apexY, size, gap, glow, under, depth, bandY } = v;
     const t = clamp01(y / pinLen);
     write("size", size.toFixed(1) + "px", (px) => (name!.style.fontSize = px));
     // Resting place: baseline a little below the top of the limb, in front
     // of the Earth. On load the name rises from behind the Earth until it
     // stands clear on the limb, then settles down in front of it. On scroll
-    // it goes back up clear, then behind, and sets.
+    // it goes back up clear, then behind, and sets: the whole way, so that
+    // the Earth has covered every letter by SET_BY, and never less than a
+    // little over its own size.
     const rest = heroY + (SUNK - BASELINE) * size;
     const rise = (1 - easeOut(clamp01((time - 0.15) / (PEAK - 0.15)))) * under;
-    const set = t * t * size * 1.05 + (apexY - heroY);
+    const set = t * t * Math.max(size * 1.05, depth / (SET_BY * SET_BY)) + (apexY - heroY);
     // How far the name is from its place in front, back toward clear of the
     // Earth: 1 at the top of the move, 0 at rest.
     const clear = Math.max(1 - easeInOut((time - PEAK) / SETTLE), easeInOut(t / LIFT));
     const y0 = rest + rise + set - clear * SUNK * size;
     write("name", y0.toFixed(1), (px) => (name!.style.transform = `translate3d(-50%, ${px}px, 0)`));
     // Out of sight once it has set, and until the opening starts.
-    write("gone", t >= 0.995 || time <= 0 ? "hidden" : "", (value) => (name!.style.visibility = value));
+    write("gone", t >= 0.9995 || time <= 0 ? "hidden" : "", (value) => (name!.style.visibility = value));
     if (front) {
       // The copy in front of the Earth: the part of the name below the top
       // of the Earth's glow, while the name is on the near side. It changes
@@ -375,11 +418,13 @@ export function startCoast({
     for (const el of all) if (el.dataset.shot === "ready" || el.dataset.shot === "failed") settled++;
     return all.length ? settled / all.length : 1;
   };
+  const pass = createContactPass({ root, canvas: contact, reduced });
   const stage = createStage({
     earth,
     renderer,
     face,
     plate,
+    contact: pass,
     reduced,
     pose,
     place,
@@ -397,6 +442,7 @@ export function startCoast({
     },
   });
   if (!stage) {
+    pass?.destroy();
     renderer.dispose();
     delete root.dataset.gl;
     delete root.dataset.scene;
@@ -441,6 +487,7 @@ export function startCoast({
     window.removeEventListener("resize", measureHero);
     window.removeEventListener("load", onLoad);
     stage.destroy();
+    pass?.destroy();
     renderer.dispose();
     delete root.dataset.scene;
     root.inert = false;
@@ -454,6 +501,5 @@ export function startCoast({
     for (const prop of ["--top-y", "--band-y", "--hero-fade"]) heroEl.style.removeProperty(prop);
     heroEl.classList.remove("gone");
     plate.style.transform = plate.style.opacity = "";
-    plate.classList.remove("at-end");
   };
 }

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { SITE } from "@/lib/content";
 
 const ENTRIES = [
-  { id: "about", label: "About" },
+  { id: "about-me", label: "About" },
   { id: "projects", label: "Projects" },
   { id: "experience", label: "Experience" },
   { id: "awards", label: "Awards" },
@@ -102,58 +102,72 @@ export default function TopBar() {
   const toggleRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
 
-  // Which section is being read. A section counts once its top has come a
-  // little past the middle of the screen, which is about when its title has
-  // risen clear of the Earth.
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            const el = entry.target as HTMLElement;
-            setActive(el.dataset.navSection ?? el.id);
-          }
-        }
-      },
-      { rootMargin: "-55% 0px -40% 0px" }
-    );
-    for (const { id } of ENTRIES) {
-      const el = document.getElementById(id);
-      if (el) observer.observe(el);
-    }
-    // Areas that belong to a section without being inside it, such as the
-    // whole last screen around Contact.
-    document
-      .querySelectorAll<HTMLElement>("[data-nav-section]")
-      .forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, []);
-
+  // Three things that follow the page as it scrolls, worked out together once
+  // a frame.
+  //
   // The bar is clear over the first screen and gets its backing once the page
   // moves. The name in it waits until the big name in the hero has mostly set
   // behind the Earth, so the two are never on screen together for long.
+  //
+  // And which section is being read: the last one whose top has passed a line
+  // 60% down the window, which is about when its title has risen clear of the
+  // Earth, or the last section once the page can't scroll any further. Each
+  // section's place on the page is measured once, and again whenever the
+  // page's layout changes, so a scroll frame reads no layout. (Watching for
+  // sections to cross a band of the window is simpler, but a browser ignores
+  // that band when the page is shown inside another site's frame, and marks
+  // whichever section came into sight last.)
   useEffect(() => {
     const bar = barRef.current;
     if (!bar) return;
     const hero = document.getElementById("about");
+    let sections: { id: string; top: number }[] = [];
+    const collect = () => {
+      sections = [...document.querySelectorAll<HTMLElement>("main section[id], [data-nav-section]")]
+        // Areas that belong to a section without being inside it count too,
+        // such as the whole last screen around Contact.
+        .filter((el) => el.getClientRects().length)
+        .map((el) => ({
+          id: el.dataset.navSection ?? el.id,
+          top: el.getBoundingClientRect().top + window.scrollY,
+        }));
+    };
     let raf = 0;
+    let stale = true;
     const update = () => {
       raf = 0;
       const y = window.scrollY;
       const nameSets = hero ? (hero.offsetHeight - window.innerHeight) * 0.75 : 0;
       bar.toggleAttribute("data-solid", y > 24);
       bar.toggleAttribute("data-top", y < nameSets);
+      if (stale) {
+        stale = false;
+        collect();
+      }
+      if (!sections.length) return;
+      const line = y + window.innerHeight * 0.6;
+      const atEnd = y >= document.documentElement.scrollHeight - window.innerHeight - 2;
+      let id = sections[0].id;
+      for (const s of sections) if (atEnd || s.top <= line) id = s.id;
+      setActive(id);
     };
     const schedule = () => {
       if (!raf) raf = requestAnimationFrame(update);
     };
+    const remeasure = () => {
+      stale = true;
+      schedule();
+    };
     update();
     window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
+    window.addEventListener("resize", remeasure);
+    const watch = new ResizeObserver(remeasure);
+    watch.observe(document.body);
     return () => {
       cancelAnimationFrame(raf);
+      watch.disconnect();
       window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
+      window.removeEventListener("resize", remeasure);
     };
   }, []);
 
@@ -270,7 +284,7 @@ export default function TopBar() {
         }`}
       >
         <DrawerNav active={active} onNavigate={closeForNavigation} />
-        <div className="mt-auto pt-10 text-[10px] uppercase leading-relaxed tracking-[0.1em] text-faint">
+        <div className="mt-auto pt-10 text-[10px] uppercase leading-relaxed tracking-[0.1em] text-faint m-drawer-foot">
           University of Waterloo
           <br />
           Computer Science

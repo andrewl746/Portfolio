@@ -19,24 +19,13 @@ const RATIOS = {
 const srcSet = (frame: EarthFrame, layer: string, format: "avif" | "webp") =>
   frame.widths.map((w) => `/earth/earth-${frame.name}-${layer}-${w}.${format} ${w}w`).join(", ");
 
-function Pin({ frame, className }: { frame: EarthFrame; className: string }) {
-  if (!frame.waterloo) return null;
-  return (
-    <span
-      className={`scene-pin ${className}`}
-      style={{ left: `${frame.waterloo.x * 100}%`, top: `${frame.waterloo.y * 100}%` }}
-    >
-      <span className="scene-pin-dot" />
-      <span className="scene-pin-label">Waterloo</span>
-    </span>
-  );
-}
-
 /**
  * The Earth the whole page is built around (lib/earth): the
  * live planet drawn over the page, its satellites on a canvas over that, and
  * the rendered Contact finale image
  * (scripts/render-earth.py) that the live Earth's last frame hands over to.
+ * Over that last view the Contact pass is drawn on a canvas of its own:
+ * Waterloo's pin and name, and the link to the satellite passing over it.
  *
  * It finds the page's own elements by their data-scene attributes, inside
  * the nearest .coast (app/page.tsx).
@@ -44,6 +33,7 @@ function Pin({ frame, className }: { frame: EarthFrame; className: string }) {
 export default function EarthScene() {
   const earthRef = useRef<HTMLCanvasElement>(null);
   const faceRef = useRef<HTMLCanvasElement>(null);
+  const contactRef = useRef<HTMLCanvasElement>(null);
   const plateRef = useRef<HTMLDivElement>(null);
   // The finale image is put in as the scene starts, not sent with the page:
   // the scene has asked for the Earth's maps by then, so they are fetched
@@ -53,10 +43,11 @@ export default function EarthScene() {
   useEffect(() => {
     const earth = earthRef.current;
     const face = faceRef.current;
+    const contact = contactRef.current;
     const plate = plateRef.current;
     const root = earth?.closest<HTMLElement>(".coast");
-    if (!earth || !face || !plate || !root) return;
-    return startCoast({ root, earth, face, plate, needPlate: () => setPlateWanted(true) });
+    if (!earth || !face || !contact || !plate || !root) return;
+    return startCoast({ root, earth, face, contact, plate, needPlate: () => setPlateWanted(true) });
   }, []);
 
   return (
@@ -83,11 +74,10 @@ export default function EarthScene() {
               />
             </picture>
           ))}
-        <Pin frame={EARTH_DESKTOP} className="only-wide" />
-        <Pin frame={EARTH_MOBILE} className="only-tall" />
         </div>
       </div>
       <canvas ref={faceRef} aria-hidden="true" className="scene-layer scene-face" />
+      <canvas ref={contactRef} aria-hidden="true" className="scene-layer m-scene-layer" />
       {/* Shows only when the first screen takes a while to load. */}
       <div aria-hidden="true" className="scene-loading">
         <span className="scene-loading-line">

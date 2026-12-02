@@ -1,34 +1,39 @@
 import { EXPERIENCE } from "@/lib/content";
+import { figures } from "@/lib/text";
 import Constellation from "@/components/Constellation";
-import Reveal from "@/components/animations/Reveal";
 
+// Each job: its dates, name and role on the left, and beside them what the
+// place is and the points, laid out as a ledger (.m-job in globals.css). A
+// job still held is marked (m-now) and opens with a filled dot.
 export default function Experience() {
   return (
     <section id="experience" className="section">
-      <Constellation name="bootes" className="section-constellation" />
+      <Constellation name="canisMajor" />
       <h2 className="section-title">Experience</h2>
 
-      <Reveal>
-        <p className="mt-8 max-w-xl text-sm leading-relaxed text-body">
+      <div className="reveal">
+        <p className="mt-8 max-w-xl text-sm leading-relaxed text-body m-intro">
           Where I work, have worked, and led.
         </p>
-      </Reveal>
+      </div>
 
       <div className="mt-10 space-y-12">
         {EXPERIENCE.map((e) => (
-          <Reveal key={e.org}>
-            <div className="grid gap-2 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-8">
-              <div className="text-xs uppercase tracking-[0.1em] text-dim">
-                {e.period}
-              </div>
-              <div className="border-l-2 border-ember/35 pl-5">
-                <h3 className="font-serif text-xl text-primary">
+          <div key={e.org} className="reveal" data-org={e.org}>
+            <div
+              className={`grid gap-2 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-8 m-job${
+                /present/i.test(e.period) ? " m-now" : ""
+              }`}
+            >
+              <div className="text-xs uppercase tracking-[0.1em] text-dim m-period">{e.period}</div>
+              <div className="border-l-2 border-ember/35 pl-5 m-entry">
+                <h3 className="font-serif text-xl text-primary m-org">
                   {e.link ? (
                     <a
                       href={e.link}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="tap underline decoration-ember/60 underline-offset-4 transition-colors hover:text-ember"
+                      className="tap underline decoration-ember/60 underline-offset-4 transition-colors hover:text-ember m-ul"
                     >
                       {e.org}
                     </a>
@@ -36,22 +41,24 @@ export default function Experience() {
                     e.org
                   )}
                 </h3>
-                <div className="mt-1 text-[10px] uppercase tracking-[0.12em] text-brass">
+                <div className="mt-1 text-[10px] uppercase tracking-[0.12em] text-brass m-role">
                   {e.role}
                 </div>
-                {e.blurb && (
-                  <p className="mt-2 text-xs leading-relaxed text-dim">{e.blurb}</p>
-                )}
-                {e.bullets && e.bullets.length > 0 && (
-                  <ul className="mt-3 space-y-2 text-sm leading-relaxed text-body">
-                    {e.bullets.map((b) => (
-                      <li key={b}>{b}</li>
-                    ))}
-                  </ul>
-                )}
+                <div className="m-job-body">
+                  {e.blurb && (
+                    <p className="mt-2 text-xs leading-relaxed text-dim m-blurb">{figures(e.blurb)}</p>
+                  )}
+                  {e.bullets && e.bullets.length > 0 && (
+                    <ul className="mt-3 space-y-2 text-sm leading-relaxed text-body m-bullets">
+                      {e.bullets.map((b) => (
+                        <li key={b}>{figures(b)}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </div>
             </div>
-          </Reveal>
+          </div>
         ))}
       </div>
     </section>

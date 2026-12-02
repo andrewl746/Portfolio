@@ -1,6 +1,7 @@
 import { SITE } from "@/lib/content";
 import Constellation from "@/components/Constellation";
-import Reveal from "@/components/animations/Reveal";
+
+const LINK = "tap text-body transition-colors hover:text-ember";
 
 // Contact stands in the sky of the last screen, over the finale's Earth
 // (.end in app/page.tsx; the footer sits on the Earth at the bottom of it).
@@ -9,15 +10,15 @@ import Reveal from "@/components/animations/Reveal";
 export default function Contact() {
   return (
     <section id="contact" className="section">
-      <Constellation name="gemini" className="section-constellation" />
+      <Constellation name="gemini" />
       <h2 className="section-title">Contact</h2>
-      <Reveal>
+      <div className="reveal">
         <p className="mt-6 max-w-[40rem] font-serif text-2xl leading-snug text-primary">
-          Looking for a Summer 2027 co-op. If you&apos;re building something
-          interesting, I&apos;d love to hear from you.
+          Looking for a Summer 2027 co-op. If you’re building something interesting, I’d love to
+          hear from you.
         </p>
-      </Reveal>
-      <Reveal delay={100}>
+      </div>
+      <div className="reveal">
         {/* Ranked by how to reach me: ways to message first (email, then
             LinkedIn, then X), then places to look (GitHub, resume). */}
         <div data-scene="contact-last" className="mt-8 flex flex-wrap items-center gap-6 text-sm">
@@ -27,41 +28,30 @@ export default function Contact() {
           >
             {SITE.email}
           </a>
-          <a
-            href={SITE.linkedIn}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="tap text-body transition-colors hover:text-ember"
-          >
-            LinkedIn
-          </a>
-          <a
-            href={SITE.x}
-            aria-label="X (formerly Twitter)"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="tap text-body transition-colors hover:text-ember"
-          >
-            X
-          </a>
-          <a
-            href={SITE.github}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="tap text-body transition-colors hover:text-ember"
-          >
-            GitHub
-          </a>
-          <a
-            href={SITE.resumeHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="tap text-body transition-colors hover:text-ember"
-          >
-            Resume
-          </a>
+          {/* The text links wrap as one group, so on a phone they go under
+              the email button together. */}
+          <span className="m-contact-links">
+            <a href={SITE.linkedIn} target="_blank" rel="noopener noreferrer" className={LINK}>
+              LinkedIn
+            </a>
+            <a
+              href={SITE.x}
+              aria-label="X (formerly Twitter)"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={LINK}
+            >
+              X
+            </a>
+            <a href={SITE.github} target="_blank" rel="noopener noreferrer" className={LINK}>
+              GitHub
+            </a>
+            <a href={SITE.resumeHref} target="_blank" rel="noopener noreferrer" className={LINK}>
+              Resume
+            </a>
+          </span>
         </div>
-      </Reveal>
+      </div>
     </section>
   );
 }

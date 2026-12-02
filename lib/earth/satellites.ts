@@ -7,14 +7,14 @@ import { DEG, RE, dot, mix, smoothstep, type Vec3 } from "./math";
 import { behindLimb, overEarth, see, type Camera, type Seen } from "./view";
 
 type Ctx = CanvasRenderingContext2D;
-type Rgb = [number, number, number];
+export type Rgb = [number, number, number];
 /** A circular orbit: position(u) = radius × (cos u × node + sin u × ahead). */
 export type Ring = Pick<Orbit, "radius" | "node" | "ahead">;
 
-const EMBER: Rgb = [224, 69, 95];
-const BRASS: Rgb = [201, 168, 106];
+export const EMBER: Rgb = [224, 69, 95];
+export const BRASS: Rgb = [201, 168, 106];
 const SUNLIT: Rgb = [255, 238, 230];
-const rgba = (c: Rgb, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+export const rgba = (c: Rgb, a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
 
 /** An orbit from its altitude (km), inclination and ascending node (degrees). */
 export function ring(altKm: number, incDeg: number, nodeDeg: number): Ring {

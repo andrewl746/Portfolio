@@ -1,8 +1,10 @@
 import Starfield from "@/components/Starfield";
-import ScrollProgress from "@/components/ScrollProgress";
+import LoadingLock from "@/components/LoadingLock";
+import Sky from "@/components/Sky";
 import TopBar from "@/components/TopBar";
 import EarthScene from "@/components/EarthScene";
 import Hero from "@/components/sections/Hero";
+import About from "@/components/sections/About";
 import Projects from "@/components/sections/Projects";
 import Experience from "@/components/sections/Experience";
 import Awards from "@/components/sections/Awards";
@@ -36,12 +38,14 @@ export default function Home() {
   return (
     <div className="coast">
       <Starfield variant="still" />
-      <ScrollProgress />
+      <LoadingLock />
+      <Sky />
       <TopBar />
       <EarthScene />
       <main>
         <Hero />
         <div data-scene="page" className="page">
+          <About />
           <Projects />
           <Experience />
           <Awards />

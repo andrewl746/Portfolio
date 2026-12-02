@@ -1,21 +1,25 @@
 export type ConstellationName =
   | "sagittarius"
-  | "ursaMajor"
-  | "cygnus"
   | "orion"
-  | "gemini"
+  | "canisMajor"
   | "coronaBorealis"
-  | "bootes";
+  | "lyra"
+  | "gemini";
 
 type ConstellationData = {
-  /** x, y and radius of each star, as traced from its reference (north up). */
+  /** x, y and radius of each star, as traced from its reference. */
   stars: [number, number, number][];
   edges: [number, number][];
   /** How far it's turned clockwise from the reference when drawn, in
    *  degrees. Most read best the way the sky shows them. */
   turn?: number;
+  /** How many times larger it's drawn than the measure every figure shares
+   *  (LOOKS), for one that looks smaller than the others at that measure. */
+  scale?: number;
 };
 
+// One figure for each section, in the page's order: About, Projects,
+// Experience, Awards, Tech Stack, Contact.
 export const CONSTELLATIONS: Record<ConstellationName, ConstellationData> = {
   // Sagittarius, traced from the reference photo: arrow tip upper-right,
   // teapot bowl at left, spout and handle to the lower right.
@@ -37,53 +41,112 @@ export const CONSTELLATIONS: Record<ConstellationName, ConstellationData> = {
       [5, 2], [5, 8], [2, 6], [6, 7], [6, 8], [7, 8], [8, 9],
     ],
   },
-  // The Big Dipper, proportions traced from the reference photo:
-  // flat handle upper-left, wide shallow bowl lower-right.
-  ursaMajor: {
-    stars: [
-      [30, 64, 3],
-      [95, 60, 3],
-      [131, 91, 3],
-      [179, 116, 3],
-      [280, 125, 3.5],
-      [260, 175, 3],
-      [182, 161, 3],
-    ],
-    edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]],
-  },
-  // Cygnus, point-for-point from the reference photo (8 stars), rotated
-  // slightly counterclockwise: Deneb at top with a bend star below it,
-  // Sadr at the crossing, one upper-left wing tip, two-star arms to the
-  // lower left and lower right.
-  cygnus: {
-    stars: [
-      [186, 12, 3.5],
-      [187, 66, 3],
-      [134, 120, 3.5],
-      [89, 77, 3],
-      [100, 176, 3],
-      [48, 220, 3],
-      [186, 158, 3],
-      [253, 200, 3],
-    ],
-    edges: [
-      [0, 1], [1, 2], [2, 3], [2, 4], [4, 5], [2, 6], [6, 7],
-    ],
-  },
-  // The bow-tie: two triangles meeting at the belt.
+  // Orion, dot for dot from EarthSky's chart of the whole hunter (18 stars,
+  // same orientation). His shoulders are Betelgeuse and Bellatrix, the belt
+  // runs Alnitak, Alnilam, Mintaka, and Saiph and Rigel are his knees. The
+  // club rises from Betelgeuse through Xi and Nu to the two Chis, and the
+  // shield, the arc of the six Pi stars, hangs from a faint star under
+  // Bellatrix. The chart is an evening view to the southwest, so he stands
+  // tipped about 30 degrees clockwise from north up: the same tip Canis Major
+  // has, and the hunter and his dog lean together, as they set together.
+  // Drawn 1.2 times the size the shared measure gives him: with so many stars
+  // and such short lines he looks smaller than the others at the same average
+  // width. At 1.2 his lines are about as long as Gemini's and Canis Major's,
+  // the other busy figures.
   orion: {
+    scale: 1.2,
     stars: [
-      [235, 40, 3.5],
-      [255, 125, 3],
-      [140, 115, 2.5],
-      [152, 127, 2.5],
-      [166, 138, 2.5],
-      [45, 125, 3],
-      [90, 215, 3.5],
+      [334.08, 346.4, 4], // Betelgeuse
+      [455.03, 354.91, 3.5], // Bellatrix
+      [462.19, 446.23, 2.5], // the faint star under Bellatrix
+      [302.09, 554.6, 3.5], // Alnitak
+      [334.5, 556, 3.5], // Alnilam
+      [364.08, 551.19, 3], // Mintaka
+      [193.74, 676.58, 3], // Saiph
+      [355.66, 736.13, 4], // Rigel
+      [335.33, 180.5, 2.5], // Xi
+      [359.82, 177.43, 2.5], // Nu
+      [436.29, 81.71, 2.5], // Chi 2
+      [481.5, 113.5, 2.5], // Chi 1
+      [643.37, 453.63, 2.5], // Pi 1
+      [651.26, 488.42, 2.5], // Pi 2
+      [631.67, 526.5, 3], // Pi 3
+      [612.63, 547.37, 2.5], // Pi 4
+      [564.42, 597.94, 2.5], // Pi 5
+      [533.71, 600.29, 2.5], // Pi 6
+    ],
+    // The body and legs, then the club, then the shield.
+    edges: [
+      [0, 1], [0, 3], [1, 2], [2, 5], [3, 4], [4, 5], [3, 6], [5, 7], [6, 7],
+      [0, 8], [8, 9], [8, 10], [9, 11],
+      [2, 14], [14, 13], [13, 12], [14, 15], [15, 16], [16, 17],
+    ],
+  },
+  // Canis Major, dot for dot from the NOIRLab reference chart (13 stars,
+  // north up): the head (Theta, Muliphein, Iota), Sirius, the largest, at the
+  // throat, the front leg out to Mirzam, the back down through Wezen, the
+  // hind leg to Adhara, and the tail at Aludra. Turned 30 degrees clockwise,
+  // so it reads as a dog mid-leap, where north up it sits upright. It's a
+  // real view: from Waterloo the figure tips about 32 degrees this way three
+  // hours after it crosses due south, following Orion down into the west.
+  canisMajor: {
+    turn: 30,
+    stars: [
+      [265.09, 49.29, 2.5], // Theta
+      [232.31, 105.15, 2.5], // Muliphein (Gamma)
+      [300, 120, 4], // Sirius
+      [259.86, 125.51, 2.5], // Iota
+      [384.83, 142.02, 3.5], // Mirzam (Beta)
+      [331, 160.32, 2.5], // Nu 2
+      [272.14, 175.78, 2.5], // Pi, as near as the chart places it
+      [239.75, 233.95, 3], // Omicron 2
+      [270.32, 237.86, 2.5], // Omicron 1
+      [218.33, 273.85, 3.5], // Wezen (Delta)
+      [243.19, 296.14, 2.5], // Sigma
+      [254.14, 313.57, 3.5], // Adhara (Epsilon)
+      [167.31, 321.71, 3], // Aludra (Eta)
     ],
     edges: [
-      [0, 1], [1, 4], [0, 2], [2, 3], [3, 4], [2, 5], [5, 6], [6, 4],
+      [0, 1], [0, 3], [1, 3], [3, 2], [2, 4], [4, 5], [5, 8],
+      [2, 6], [6, 7], [7, 9], [9, 12], [9, 10], [10, 11], [8, 11],
     ],
+  },
+  // Corona Borealis, point-for-point from the NOIRLab reference image, then
+  // turned 6° clockwise: an open crown running from Iota at the upper left,
+  // down through the bowl, and up to Theta at the upper right. Alphecca, the
+  // brightest, is the slightly larger star at the lower right of the bowl.
+  // Turned a little further so the crown sits level, its two tips at one
+  // height.
+  coronaBorealis: {
+    turn: 5,
+    stars: [
+      [64, 77, 3],
+      [77, 156, 3],
+      [123, 180, 3],
+      [160, 177, 3],
+      [208, 169, 3.5],
+      [248, 109, 3],
+      [224, 52, 3],
+    ],
+    edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6]],
+  },
+  // Lyra, dot for dot from the NOIRLab reference chart (6 stars): the small
+  // triangle of Epsilon, Vega (the largest) and Zeta, and the lyre's
+  // four-sided frame hanging from Zeta. Turned 60 degrees clockwise, so its
+  // far end is high on the left and Vega low on the right, over the end of
+  // the title. As the chart has it the low end is on the left, where on a
+  // narrow phone it ran into the top of the "k" of "Tech Stack".
+  lyra: {
+    turn: 60,
+    stars: [
+      [327.5, 103.1, 2.5], // Epsilon
+      [355.8, 143, 4], // Vega
+      [298.7, 153.5, 2.5], // Zeta
+      [242.7, 147.5, 2.5], // Delta
+      [164.5, 237.2, 3], // Sulafat
+      [217.8, 244.8, 3], // Sheliak
+    ],
+    edges: [[1, 0], [0, 2], [2, 1], [2, 3], [3, 4], [4, 5], [5, 2]],
   },
   // Gemini, point-for-point from the NOIRLab reference photo (16 stars,
   // same orientation): top hub with the head star upper-right and a short
@@ -117,47 +180,36 @@ export const CONSTELLATIONS: Record<ConstellationName, ConstellationData> = {
       [8, 13], [13, 15], [8, 14],
     ],
   },
-  // Corona Borealis, point-for-point from the NOIRLab reference image, then
-  // turned 6° clockwise: an open crown running from Iota at the upper left,
-  // down through the bowl, and up to Theta at the upper right. Alphecca, the
-  // brightest, is the slightly larger star at the lower right of the bowl.
-  // Turned a little further so the crown sits level, its two tips at one
-  // height.
-  coronaBorealis: {
-    turn: 5,
-    stars: [
-      [64, 77, 3],
-      [77, 156, 3],
-      [123, 180, 3],
-      [160, 177, 3],
-      [208, 169, 3.5],
-      [248, 109, 3],
-      [224, 52, 3],
-    ],
-    edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6]],
+};
+
+/**
+ * What each figure's card says: its name, and one fact about it. The fact
+ * goes with the figure, whichever section it stands by.
+ */
+export const CARDS: Record<ConstellationName, { name: string; fact: string }> = {
+  sagittarius: {
+    name: "Sagittarius",
+    fact: "The black hole at the centre of our galaxy sits behind these stars. It’s four million times heavier than the Sun, and the first picture of it was taken in 2022.",
   },
-  // Boötes, dot for dot from the NOIRLab reference chart (11 stars, same
-  // orientation): the small triangle of the raised hand at the top, the kite
-  // of the body below it, and Arcturus, the largest, at the foot of the kite
-  // with a star out to either side.
-  bootes: {
-    stars: [
-      [173, 14.8, 2.5],
-      [159.1, 15, 2.5],
-      [167.8, 48.4, 2.5],
-      [116.8, 82.3, 3],
-      [150.1, 97, 3],
-      [95.8, 123.1, 3],
-      [150.4, 144.4, 3],
-      [132.7, 163.3, 3.5],
-      [174.1, 214.6, 4],
-      [204.2, 215.2, 3],
-      [135.7, 245.2, 3],
-    ],
-    edges: [
-      [0, 1], [0, 2], [1, 2], [2, 4], [4, 3], [3, 5], [5, 7], [7, 8],
-      [4, 6], [6, 8], [8, 9], [8, 10],
-    ],
+  orion: {
+    name: "Orion",
+    fact: "Betelgeuse, the red star on his shoulder, is a dying giant. When it explodes sometime in the next 100,000 years, it’ll be bright enough to see during the day.",
+  },
+  canisMajor: {
+    name: "Canis Major",
+    fact: "Its brightest star, Sirius, outshines every other star in the night sky. Circling Sirius is a dead star the size of Earth that weighs about as much as the Sun.",
+  },
+  coronaBorealis: {
+    name: "Corona Borealis",
+    fact: "One of its stars flares up about every 80 years, bright enough to see without a telescope. It last did in 1946, so it’s due any night now.",
+  },
+  lyra: {
+    name: "Lyra",
+    fact: "Vega, its brightest star, was our North Star about 14,000 years ago. Earth’s slow wobble will make it the North Star again around the year 13,700.",
+  },
+  gemini: {
+    name: "Gemini",
+    fact: "Pluto was found in this patch of sky in 1930 by Clyde Tombaugh, a Kansas farm kid who was 24 and hadn’t gone to college.",
   },
 };
 
@@ -205,15 +257,15 @@ const done = new Map<ConstellationName, Placed>();
 
 /**
  * A constellation as it's drawn: turned by its `turn`, scaled so it looks as
- * large as every other one (LOOKS), and set in a frame fitted round it. The
- * page hangs each frame by its top right corner (.section-constellation in
- * globals.css), so they all sit the same way against their section's title.
- * Star sizes aren't scaled.
+ * large as every other one (LOOKS, times its own `scale` where it has one),
+ * and set in a frame fitted round it. The page stands each frame at the right
+ * end of its section's title (lib/sky.ts), so they all sit the same way
+ * against it. Star sizes aren't scaled.
  */
 export function placed(name: ConstellationName): Placed {
   const before = done.get(name);
   if (before) return before;
-  const { stars, edges, turn = 0 } = CONSTELLATIONS[name];
+  const { stars, edges, turn = 0, scale = 1 } = CONSTELLATIONS[name];
   const a = (turn * Math.PI) / 180;
   const cos = Math.cos(a);
   const sin = Math.sin(a);
@@ -225,7 +277,7 @@ export function placed(name: ConstellationName): Placed {
     const q = rim[(i + 1) % rim.length];
     around += Math.hypot(q[0] - p[0], q[1] - p[1]);
   }
-  const k = LOOKS / (around / Math.PI);
+  const k = (LOOKS * scale) / (around / Math.PI);
   const left = Math.min(...turned.map((s) => s[0]));
   const top = Math.min(...turned.map((s) => s[1]));
   const right = Math.max(...turned.map((s) => s[0]));

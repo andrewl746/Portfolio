@@ -4,8 +4,10 @@
 //   place(m, shot) whatever page elements move with it
 // The stage sizes the canvases, redraws the Earth only when the camera has
 // moved, keeps the satellites going every frame, and lays the Contact finale
-// image over the live Earth's last frame.
-import { SUN } from "@/lib/earth-scene";
+// image over the live Earth's last frame. Last of all it has the Contact pass
+// drawn over that view (contact.ts).
+import { EARTH_MOBILE, SUN } from "@/lib/earth-scene";
+import type { ContactPass, PassFrame } from "./contact";
 import { clamp01, smoothstep, type Vec3 } from "./math";
 import type { EarthRenderer } from "./renderer";
 import {
@@ -63,6 +65,17 @@ const SHARE = { maps: 0.6, finale: 0.15, shots: 0.2, lettering: 0.05 };
 /** How long after the satellites first show the leading ember one comes into
  *  view, in seconds: as the name and the text settle. */
 const RISE_AFTER = 1.1;
+/** On upright screens the orbits' planes are turned about the Earth's axis as
+ *  the page scrolls, by this share of how far the Sun has still to go to
+ *  where the finale has it. The Sun moves 63 degrees of longitude from the
+ *  first screen's dusk to the finale's pre-dawn, so the orbits start out 15
+ *  degrees round, the other way, and are back where the finale's render has
+ *  them by the last screen. Unturned, the ember orbit's plane runs almost
+ *  through the first screen's camera in the tall frame and the orbit shows
+ *  edge on, both its sides on one straight line; turned, it is an open loop
+ *  over the limb by the name. A larger turn opens it further but makes the
+ *  first flash later. Landscape screens keep the orbits as they are. */
+const ORBIT_TURN = -0.238;
 
 /** One frame's facts about the window and the scroll. */
 export type Moment = {
@@ -92,9 +105,28 @@ export type Shot = Pose & {
   top: number;
 };
 
+/** An orbit as the stage draws it: its own copy of one, so that its plane can
+ *  be turned (ORBIT_TURN). `home` is the orbit as it was given, and `by` how
+ *  far round from there the copy stands, in radians. */
+type Turned = Ring & { home: Ring; by: number };
+const own = (o: Ring): Turned => ({ radius: o.radius, node: o.node, ahead: o.ahead, home: o, by: 0 });
+
+/** Turns an orbit to stand `by` radians east of its home. Says whether that
+ *  moved it. */
+function turn(o: Turned, by: number) {
+  if (o.by === by) return false;
+  const c = Math.cos(by);
+  const s = Math.sin(by);
+  const { node, ahead } = o.home;
+  o.node = [node[0] * c - node[1] * s, node[0] * s + node[1] * c, node[2]];
+  o.ahead = [ahead[0] * c - ahead[1] * s, ahead[0] * s + ahead[1] * c, ahead[2]];
+  o.by = by;
+  return true;
+}
+
 /** `u0` is where a satellite is on its orbit when the scene starts (for the
  *  ember ones, measured from `lead`). `held` keeps one hidden: see `lead`. */
-type Sat = { orbit: Ring; u0: number; hero: boolean; glintAt: number; past: number; held: boolean };
+type Sat = { orbit: Turned; u0: number; hero: boolean; glintAt: number; past: number; held: boolean };
 
 export type Stage = {
   /** Ask for a fresh frame after something outside the scroll changed (a re-measure, say). */
@@ -109,6 +141,7 @@ export function createStage({
   renderer: earth,
   face: faceCanvas,
   plate,
+  contact,
   reduced,
   pose,
   place,
@@ -125,6 +158,9 @@ export function createStage({
   face: HTMLCanvasElement;
   /** The finale image. */
   plate: HTMLElement;
+  /** What draws the Contact pass over the finale's view, on a canvas of its
+   *  own (contact.ts). */
+  contact: ContactPass | null;
   reduced: boolean;
   pose: (m: Moment) => Shot;
   place: (m: Moment, shot: Shot) => void;
@@ -177,7 +213,12 @@ export function createStage({
   // camera is: six on the finale's orbit (one is always crossing), and the
   // finale's background traffic.
   let fleet: Sat[] = [];
-  let track: Ring = SHELLS[0];
+  const shells = SHELLS.map(own);
+  let track: Turned = shells[0];
+  // Where the ember satellite is, on a frame it was drawn: the Contact pass
+  // follows it.
+  let ember: PassFrame["ember"] = null;
+  let pass = contact;
   // Where the leading ember satellite is on the orbit when the scene starts.
   // Set once, when the satellites first show: the page opens on one of them
   // coming into view (up over the limb, or in from the window's edge) on the
@@ -189,16 +230,17 @@ export function createStage({
   let openUntil = 0;
   const build = () => {
     const fr = finaleFrame(W, H);
+    track = own(fr.orbit);
     fleet = [];
     for (let i = 0; i < EMBERS; i++) {
-      fleet.push({ orbit: fr.orbit, u0: (i * TURN) / EMBERS, hero: true, glintAt: -99, past: Math.PI, held: false });
+      fleet.push({ orbit: track, u0: (i * TURN) / EMBERS, hero: true, glintAt: -99, past: Math.PI, held: false });
     }
     fr.traffic.forEach((o, k) => {
+      const orbit = own(o);
       for (let i = 0; i < 4; i++) {
-        fleet.push({ orbit: o, u0: o.start + (i * Math.PI) / 2 + k, hero: false, glintAt: -99, past: Math.PI, held: false });
+        fleet.push({ orbit, u0: o.start + (i * Math.PI) / 2 + k, hero: false, glintAt: -99, past: Math.PI, held: false });
       }
     });
-    track = fr.orbit;
   };
 
   // The Earth is drawn at up to two device px per CSS px. If a device can't
@@ -259,13 +301,31 @@ export function createStage({
     const y = window.scrollY;
     const m: Moment = { W, H, y, max, p: clamp01(y / max), time, portrait: H > W, gl: earth.ok };
     const shot = pose(m);
+    // How far into the last screen's view the page is, before anything below
+    // changes it: without WebGL the finale image stands in on every screen
+    // (plate: 1), and the Contact pass must still wait for the last one.
+    const lastView = shot.plate;
+    ember = null;
+
+    // The orbits' planes, turned for where the page is (ORBIT_TURN): in the
+    // tall frame only. Where the ember orbit flashes is worked out again
+    // whenever its turn changes.
+    const by =
+      finaleFrame(W, H) === EARTH_MOBILE
+        ? ORBIT_TURN * (Math.atan2(shot.sun[1], shot.sun[0]) - Math.atan2(SUN[1], SUN[0]))
+        : 0;
+    if (turn(track, by)) {
+      flashKey = "";
+      startKey = "";
+    }
+    for (const sat of fleet) turn(sat.orbit, by);
+    for (const o of shells) turn(o, by);
 
     let shift = shot.plateShift;
     if (!earth.ok) {
       // Without WebGL the finale image stands in for the live Earth. An image
       // can only sit level, and no higher than the finale has it, so the
       // camera follows the image and the satellites still line up with it.
-      plate.classList.toggle("at-end", shot.plate > 0.5); // its Waterloo label belongs to the last screen only
       const fin = finalePose(W, H);
       const ay = Math.max(fin.apex[1], shot.apex[1]);
       Object.assign(shot, { C: fin.C, fwd: fin.fwd, roll: 0, f: fin.f, apex: [fin.apex[0], ay], sun: SUN, shells: 0, plate: 1 });
@@ -381,17 +441,29 @@ export function createStage({
           else if (gap < 0 && here < 0 && here >= gap - 0.05) lit = 0;
         }
         drawHero(face, cam, sat.orbit, u, shot.sun, { alpha: a, glint, lit });
+        ember = { orbit: sat.orbit, u };
       }
     }
     const sh = shot.shells * a;
     if (sh > 0.01) {
-      SHELLS.forEach((o, k) => {
+      shells.forEach((o, k) => {
         drawTrack(face, cam, o, sh * 0.62, 200);
         for (let i = 0; i < 5; i++) {
           const u = k * 1.7 + (i * Math.PI * 2) / 5 + angularSpeed(o) * TIME_SCALE * time;
           drawDot(face, cam, orbitPoint(o, u), shot.sun, sh, 1.05);
         }
       });
+    }
+
+    // The Contact pass, over all of it. Should it ever fail it is left out
+    // from then on, and the Earth carries on without it.
+    if (pass) {
+      try {
+        pass.draw({ W, H, top: shot.top, show: lastView, cam, ember, alpha: a });
+      } catch (err) {
+        console.error("The Contact pass failed to draw; carrying on without it.", err);
+        pass = null;
+      }
     }
   }
 

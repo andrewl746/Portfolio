@@ -11,9 +11,11 @@ export type Project = {
   video?: string;
   // Hackathon write-up.
   devpost?: string;
-  // A headline number shown in the subheading after the context, brighter
-  // than the rest of it, such as a download count.
+  // A headline number shown in the subheading after the context, such as a
+  // download count.
   stat?: string;
+  // An award the project won, shown in the subheading after the context and
+  // kept on one line.
   award?: string;
   // Card screenshot in public/projects/, made with scripts/process-project-image.mjs.
   image?: { src: string; alt: string };
@@ -31,12 +33,7 @@ export const SITE = {
   identity: "Computer Science student at the University of Waterloo",
   // The same on a phone, where the full line wraps onto two rows.
   identityShort: "CS @ University of Waterloo",
-  tagline: "Software engineer, aiming for space.",
-  // One sentence per line on wider screens.
-  sub: [
-    "Shipped Nebulosity, which makes Claude Code up to 4.4× faster.",
-    "Currently building software that helps satellites avoid collisions.",
-  ],
+  tagline: "Software engineer working on edge AI.",
   email: "andrewli746@gmail.com",
   linkedIn: "https://www.linkedin.com/in/andrewl746/",
   x: "https://x.com/andrewl746",
@@ -44,16 +41,69 @@ export const SITE = {
   resumeHref: "/Andrew_Li_Resume.pdf",
 };
 
+// The three facts above the name. The first stands beside the other two on
+// wide screens and gives way to the school line (SITE.identity) on narrower
+// ones.
+export const SCHOOL = { eyebrow: "Studying Computer Science at", value: "University of Waterloo" };
 export const STATS = [
   { eyebrow: "Working at", value: "Instant Scaling" },
   { eyebrow: "Award winner at", value: "Hack the North" },
 ];
 
+// The two sentences under the name, one per line on wider screens. Each
+// names a project and links to its row further down the page.
+export const HERO_LINES: { before: string; name: string; href: string; after: string }[] = [
+  {
+    before: "Shipped ",
+    name: "Nebulosity",
+    href: "#nebulosity",
+    after: ", which makes Claude Code up to 4.4× faster.",
+  },
+  {
+    before: "Now building ",
+    name: "LynxSat",
+    href: "#lynxsat",
+    after: ", a desk satellite that tracks a model of space junk.",
+  },
+];
+
+export const ABOUT = {
+  body: [
+    "Hey, I’m Andrew! I currently work as an AI engineer at Instant Scaling, where I recently shipped a feature that predicts refunds on purchases made from online ads. At UW Orbital, I’m developing the Mission Control Centre that will command the first satellite launched into space by Waterloo students.",
+    "This winter I’m building LynxSat, a desk satellite steered by a neural network trained in simulation. The network runs on a chip inside the satellite and keeps its camera locked on a model of space junk.",
+    "Outside of work, you can find me on the tennis court ripping forehands, in my room focused on a game of War Thunder, or on an e-scooter fooling around late at night.",
+  ],
+  // Three fun facts beside the text: a label, then a short answer.
+  facts: [
+    { label: "Dream industry", value: "Space" },
+    { label: "LLM tokens burned", value: "50B+" },
+    { label: "Favourite food", value: "Sichuan dumplings" },
+  ],
+  portrait: {
+    src: "/about/portrait.webp",
+    width: 624,
+    height: 780,
+    alt: "Andrew Li in a black jacket, looking off to one side, in front of a wall of moss",
+  },
+};
+
+// The first project: still being built, shown with its live 3D model
+// (components/LynxSat.tsx) in place of a screenshot.
+export const LYNXSAT: Project = {
+  name: "LynxSat",
+  context: "In progress / building this winter",
+  description: [
+    "A desk satellite that turns on one axis by spinning an internal reaction wheel, similar to how real-world satellites aim without using fuel. The cube’s microcontroller powers a neural network trained with reinforcement learning in simulation to operate the wheel. It then competes against a traditional proportional-derivative controller to see which one does better.",
+    "An onboard camera and a Raspberry Pi 5 run an AI vision model that keeps the cube pointed at a scale model of the rocket stage that Japan’s ADRAS-J spacecraft inspected in 2024. Similar to the neural network, the vision model is processed entirely on the cube, with nothing sent to a computer.",
+  ],
+  tech: ["C++", "Python", "PyTorch", "Stable-Baselines3", "YOLO", "NCNN"],
+};
+
 export const FLAGSHIP: Project = {
   name: "Nebulosity",
   context: "Live at nebulosity.ca",
   description: [
-    "Gives Claude Code a live map of how a large codebase fits together, so it can answer a question that spans many files with one tool call instead of a chain of searches. On multi-file questions, Claude Code with Nebulosity answered up to 4.4× faster and was fully right in 42 of 42 test runs, versus 29 without it.",
+    "Makes Claude Code up to 4.4× faster on questions that span many files, and fully right in 42 of 42 test runs versus 29 without it. It gives Claude Code a live map of how a large codebase fits together, so it can answer questions with one tool call instead of a chain of searches.",
     "Nebulosity is published on npm, the VS Code Marketplace, and Open VSX, and you can explore its interactive map in VS Code or the browser.",
   ],
   // {downloads} is filled in with the live total from those three stores
@@ -79,8 +129,9 @@ export const PROJECTS: Project[] = [
   {
     name: "Pyronac",
     context: "NASA Space Apps 2026",
+    award: "NRTH Startup Pass Award",
     description: [
-      "Merges NASA's MODIS and VIIRS satellite fire data into one consistent record for Canada, India, and Brazil from 2003 to now. I led the technical design and built a harmonization model that cut the gap between the two satellites' monthly fire counts from 78.5% to 9.2% on years it was never trained on.",
+      "Merges NASA’s MODIS and VIIRS satellite fire data into one consistent record for Canada, India, and Brazil from 2003 to now. I led the technical design and built a harmonization model that cut the gap between the two satellites’ monthly fire counts from 78.5% to 9.2% on years it was never trained on.",
       "The model is necessary because VIIRS reports about 5 times more hotspots than MODIS, so the raw fire counts jumped when VIIRS came online in 2012 even though nothing had changed on the ground. I also built a tool that picks optimal locations for firefighting bases. On a decade of data it had never seen, its sites covered 3 times more hotspots than bases placed where fires had burned before.",
     ],
     // The error figure links to the method write-up, for anyone who doubts it.
@@ -101,14 +152,14 @@ export const PROJECTS: Project[] = [
     name: "Suplex",
     context: "Hack the Valley 2026",
     description: [
-      "Checks any Toronto address against the City's 4 pre-approved multiplex designs and shows the result in 3D. It's now featured in the City of Toronto's Open Data Gallery.",
+      "Checks any Toronto address against the City’s 4 pre-approved multiplex designs and shows the result in 3D. It’s now featured in the City of Toronto’s Open Data Gallery.",
       "I led the technical design and built the rules engine, which screened all 495,456 lots in Toronto against the zoning by-law and answers a single address in under 50 ms. I also built the FastAPI backend and the three.js 3D scene.",
     ],
     // The gallery links to Suplex's entry on the City's site, for anyone who doubts it.
     descriptionLink: {
       text: "Open Data Gallery",
       href: "https://open.toronto.ca/gallery-item/suplex/",
-      hint: "Suplex's entry",
+      hint: "Suplex’s entry",
     },
     tech: ["Python", "FastAPI", "Shapely", "three.js", "React"],
     live: "https://suplex.andrewli.app",
@@ -123,8 +174,8 @@ export const PROJECTS: Project[] = [
     name: "OlympIQ",
     context: "Live at olympiq.ca",
     description: [
-      "Set to run scheduling for my high school's Science Olympics team. A custom algorithm assigns 60+ competitors to events instantly, a job that used to take the executives 10+ hours by hand.",
-      "It respects everyone's preferences, avoids time conflicts, flags anything it can't resolve, and exports the schedule to Excel. It was piloted with the executives in summer 2026 before the full rollout for the 2027 season.",
+      "Set to run scheduling for my high school’s Science Olympics team. A custom algorithm assigns 60+ competitors to events instantly, a job that used to take the executives 10+ hours by hand.",
+      "It respects everyone’s preferences, avoids time conflicts, flags anything it can’t resolve, and exports the schedule to Excel. It was piloted with the executives in summer 2026 before the full rollout for the 2027 season.",
     ],
     tech: ["Next.js", "TypeScript", "Firebase", "Firestore"],
     live: "https://www.olympiq.ca",
@@ -142,23 +193,40 @@ export type Award = {
   link?: string;
 };
 
-export const AWARDS: Award[] = [
+// In the two groups the section's opening line names.
+export const AWARDS: { group: string; awards: Award[] }[] = [
   {
-    event: "Hack the North",
-    result: "Best Mobile Experience (Expo)",
-    year: "2026",
-    link: "https://devpost.com/software/fresco-b1riws",
+    group: "Hackathons",
+    awards: [
+      {
+        event: "Hack the North",
+        result: "Best Mobile Experience (Expo)",
+        year: "2026",
+        link: "https://devpost.com/software/fresco-b1riws",
+      },
+      {
+        event: "NASA Space Apps Toronto",
+        result: "NRTH 2027 Startup Pass Award",
+        year: "2026",
+        link: "https://www.spaceappschallenge.org/2026/find-a-team/geesetronauts-ii/?tab=project",
+      },
+      {
+        event: "Hack Canada",
+        result: "Best Use of Gemini AI",
+        year: "2025",
+        link: "https://dorahacks.io/build/23086/milestones",
+      },
+    ],
   },
   {
-    event: "Hack Canada",
-    result: "Best Use of Gemini AI",
-    year: "2025",
-    link: "https://dorahacks.io/build/23086/milestones",
+    group: "Competitive programming",
+    awards: [
+      { event: "Canadian Computing Competition", result: "Senior Distinction", year: "2026, 2025, 2024" },
+      { event: "DMOJ", result: "Top 2%, 300+ Points", year: "Ongoing" },
+      { event: "CALICO (UC Berkeley)", result: "Bronze Brick Winner", year: "2024" },
+      { event: "St. Lawrence Coding Competition", result: "1st Place Team", year: "2024" },
+    ],
   },
-  { event: "CCC Senior", result: "Distinction", year: "2026, 2025, 2024" },
-  { event: "DMOJ", result: "Top 2%, 300+ Points", year: "Ongoing" },
-  { event: "CALICO (UC Berkeley)", result: "Bronze Brick Winner", year: "2024" },
-  { event: "St. Lawrence Coding Competition", result: "1st Place Team", year: "2024" },
 ];
 
 export type ExperienceEntry = {
@@ -170,6 +238,7 @@ export type ExperienceEntry = {
   link?: string;
 };
 
+// Current jobs first, then the rest from newest to oldest.
 export const EXPERIENCE: ExperienceEntry[] = [
   {
     org: "Instant Scaling",
@@ -179,9 +248,23 @@ export const EXPERIENCE: ExperienceEntry[] = [
       "Performance marketing agency that runs Meta ad campaigns for direct-to-consumer brands.",
     link: "https://instantscaling.com/",
     bullets: [
-      "Architecting a company-wide AI platform where specialized agents handle business work 24/7.",
-      "Building agents that switch AI providers during outages, remember past work, and learn from human corrections.",
+      "Built a prediction feature for a performance marketing company’s analytics tool. It shows media buyers how much of each ad’s sales will likely be refunded within 60 days, weeks before the real figure is in.",
+      "Reduced prediction error by 30% compared to expecting every ad to refund at the same rate. Tested on 300+ past ads using only the data known at the time.",
+      "Made the machine learning model that predicts refunds from early warning signs learn up to 5.9x faster with identical results.",
+      "Made the main page load 40x faster by using results calculated overnight instead of recomputing them on every visit.",
     ],
+  },
+  {
+    org: "UW Orbital",
+    role: "Software Engineer, Ground Station",
+    period: "Sep 2026 to Present",
+    blurb:
+      "The University of Waterloo’s satellite design team, building a 3U CubeSat to be the first satellite launched by Waterloo students. Now competing for the Canadian Space Agency’s CUBICS program.",
+    bullets: [
+      "Developing the Mission Control Centre, the ground station web app operators use to send commands to the CubeSat and monitor the telemetry it sends back.",
+      "Designing and building the operator dashboard, combining satellite status, command history, telemetry, and the satellite’s latest image into one unified interface.",
+    ],
+    link: "https://www.uworbital.org/",
   },
   {
     org: "Marble Investments",
@@ -191,23 +274,11 @@ export const EXPERIENCE: ExperienceEntry[] = [
       "Equity research firm backed by private capital, investing in the trends reshaping the world.",
     link: "https://www.marbleinvestments.ca/",
     bullets: [
-      "Built a news pipeline for the firm's stock research platform that pulls news and SEC filings for 194 stocks every 10 minutes and merges them into one feed.",
+      "Built a news pipeline for the firm’s stock research platform that pulls news and SEC filings for 194 stocks every 10 minutes and merges them into one feed.",
       "Filtered out noise like ads and opinion pieces, reaching 93% precision on 74 hand-checked articles.",
       "Added an LLM classifier (Claude, structured outputs) that raised the precision to 97%, then cut its API cost in half with prompt caching.",
       "Prototyped another classifier that sorts industry news into 23 investment themes, with 88% of 89 articles on topic.",
     ],
-  },
-  {
-    org: "UW Orbital",
-    role: "Software Engineer, Ground Station",
-    period: "Sep 2026 to Present",
-    blurb:
-      "The University of Waterloo's satellite design team, building a 3U CubeSat to be the first satellite launched by Waterloo students. Now competing for the Canadian Space Agency's CUBICS program.",
-    bullets: [
-      "Developing the Mission Control Centre, the ground station web app operators use to send commands to the CubeSat and monitor the telemetry it sends back.",
-      "Designing and building the operator dashboard, combining satellite status, command history, telemetry, and the satellite's latest image into one unified interface.",
-    ],
-    link: "https://www.uworbital.org/",
   },
   {
     org: "Science Olympics Team",
@@ -216,7 +287,7 @@ export const EXPERIENCE: ExperienceEntry[] = [
     blurb:
       "Victoria Park Collegiate Institute, Toronto. A 60+ member team that competes in science events at Western University and the University of Guelph.",
     bullets: [
-      "Led a team of 6 trainers. All 4 junior teams I coached placed 1st at Western University's Science Olympics.",
+      "Led a team of 6 trainers. All 4 junior teams I coached placed 1st at Western University’s Science Olympics.",
       "Created the first structured training program and recruited experienced competitors as trainers.",
       "Then developed OlympIQ, which is set to run scheduling and signups for the team.",
     ],

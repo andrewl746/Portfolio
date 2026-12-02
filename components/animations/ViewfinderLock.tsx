@@ -3,22 +3,26 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
 /**
- * The viewfinder brackets around a project screenshot (.viewfinder in
- * globals.css). The first time the screenshot scrolls into view, they close
- * in from just outside it and flash once, like a camera finding its subject.
+ * The viewfinder brackets around a picture: a project's screenshot, the
+ * portrait (.viewfinder in globals.css). The first time the picture scrolls
+ * into view, they close in from just outside it and flash once, like a
+ * camera finding its subject.
  *
- * They stay still for a screenshot that's already on screen when the page
+ * They stay still for a picture that's already on screen when the page
  * loads (hiding them just to bring them back would read as a glitch), on
  * devices set to reduce motion, and without JS.
  */
 export default function ViewfinderLock({
   children,
   className,
+  as: Tag = "div",
 }: {
   children: ReactNode;
   className?: string;
+  /** The element it is: a plain box, or a figure for a photograph. */
+  as?: "div" | "figure";
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const node = ref.current;
@@ -42,8 +46,13 @@ export default function ViewfinderLock({
   }, []);
 
   return (
-    <div ref={ref} className={`viewfinder ${className ?? ""}`}>
+    <Tag
+      ref={(node: HTMLElement | null) => {
+        ref.current = node;
+      }}
+      className={`viewfinder ${className ?? ""}`}
+    >
       {children}
-    </div>
+    </Tag>
   );
 }

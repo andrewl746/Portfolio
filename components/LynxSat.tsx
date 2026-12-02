@@ -1,0 +1,142 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+/** The longest the page's opening waits for the model, ms from the page's
+ *  start. Past it the opening goes ahead and the model finishes behind it. */
+const HOLD_MOST = 6000;
+
+/**
+ * LynxSat's picture and its demo, the two parts of its project row that
+ * follow the text: a live 3D model of the cube (lib/lynxsat) in the frame a
+ * screenshot would have, and under or beside it a button that pushes the
+ * cube, a switch for its controller, two readouts and a line that says what
+ * is happening.
+ *
+ * three.js and the model are fetched after the page, not with it. Setting the
+ * model up takes the page's attention for a moment (its shaders most of all),
+ * so the opening waits for it the way it waits for the screenshots
+ * (lib/earth/coast.ts). data-shot on the frame says where it has got to:
+ * "wait" as the server sent it, then "ready", or "failed" when it can't
+ * start. It also says "ready" once HOLD_MOST is up, whatever is left to do.
+ */
+export default function LynxSat() {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const demoRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    const demo = demoRef.current;
+    if (!stage || !demo) return;
+
+    // When the opening began. A model still starting by then keeps clear of
+    // it (lib/lynxsat/testbed.ts).
+    const root = stage.closest<HTMLElement>(".coast");
+    let openedAt: number | undefined;
+    const noteOpening = () => {
+      if (openedAt === undefined && root?.dataset.scene === "on") openedAt = performance.now();
+    };
+    const sceneWatch = new MutationObserver(noteOpening);
+    if (root) sceneWatch.observe(root, { attributes: true, attributeFilter: ["data-scene"] });
+    noteOpening();
+
+    let gone = false;
+    let stop: (() => void) | undefined;
+    const settle = (shot: "ready" | "failed") => {
+      if (!gone) stage.dataset.shot = shot;
+    };
+    const cap = window.setTimeout(
+      () => {
+        if (stage.dataset.shot === "wait") settle("ready");
+      },
+      Math.max(0, HOLD_MOST - performance.now()),
+    );
+    import("@/lib/lynxsat/testbed")
+      .then(({ startTestbed }) => {
+        if (gone) return;
+        stop = startTestbed({
+          stage,
+          demo,
+          openedAt: () => openedAt,
+          onSettled: (started) => settle(started ? "ready" : "failed"),
+        });
+      })
+      .catch((err) => {
+        console.error("LynxSat's model could not be loaded.", err);
+        settle("failed");
+      });
+
+    return () => {
+      gone = true;
+      window.clearTimeout(cap);
+      sceneWatch.disconnect();
+      stop?.();
+      stage.dataset.shot = "wait";
+    };
+  }, []);
+
+  // The frame's corner brackets close in and flash the first time the model
+  // is scrolled to, as they do round a screenshot (ViewfinderLock.tsx, which
+  // can't be used here: this frame carries data-shot and is the model's own
+  // element).
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const rect = stage.getBoundingClientRect();
+    if (!rect.width || (rect.top < window.innerHeight && rect.bottom > 0)) return;
+
+    stage.dataset.lock = "armed";
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        observer.disconnect();
+        stage.dataset.lock = "on";
+      },
+      { threshold: 0.35 },
+    );
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <>
+      <div ref={stageRef} data-shot="wait" className="project-shot viewfinder mt-5 max-w-2xl p-2 m-testbed-stage">
+        <div className="m-testbed-view">
+          <canvas
+            className="m-testbed-canvas"
+            role="img"
+            aria-label="A 3D model of LynxSat: a small cube satellite on a rod turns itself with a brass wheel inside it to keep its camera on a model of a spent rocket stage. Drag to look around."
+          />
+        </div>
+      </div>
+      <div ref={demoRef} className="m-demo">
+        <div className="m-demo-bar">
+          <div className="m-demo-controls">
+            <button type="button" className="m-demo-push">
+              Push it
+            </button>
+            <button type="button" className="m-demo-switch" role="switch" aria-checked="true">
+              <span className="m-demo-track" aria-hidden="true" />
+              Tracking
+            </button>
+          </div>
+          <dl className="m-demo-read">
+            <div>
+              <dt>Off target</dt>
+              <dd data-read="off">0°</dd>
+            </div>
+            <div>
+              <dt>Wheel</dt>
+              <dd data-read="wheel">0 rpm</dd>
+            </div>
+          </dl>
+        </div>
+        <p className="m-demo-note">
+          <span className="m-demo-say" aria-live="polite" />
+          {" Drag to look around."}
+        </p>
+      </div>
+    </>
+  );
+}
