@@ -69,7 +69,7 @@ export const HERO_LINES: { before: string; name: string; href: string; after: st
 
 export const ABOUT = {
   body: [
-    "Hey, I’m Andrew! I currently work as an AI engineer at Instant Scaling, where I recently shipped a feature that predicts refunds on purchases made from online ads. At UW Orbital, I’m developing the Mission Control Centre that will command the first satellite launched into space by Waterloo students.",
+    "Hey, I’m Andrew. I currently work as an AI engineer at Instant Scaling, where I recently shipped a feature that predicts refunds on purchases made from online ads. At UW Orbital, I’m developing the Mission Control Centre that will command the first satellite launched into space by Waterloo students.",
     "This winter I’m building LynxSat, a desk satellite steered by a neural network trained in simulation. The network runs on a chip inside the satellite and keeps its camera locked on a model of space junk.",
     "Outside of work, you can find me on the tennis court ripping forehands, in my room focused on a game of War Thunder, or on an e-scooter fooling around late at night.",
   ],
