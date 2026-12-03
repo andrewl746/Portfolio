@@ -93,7 +93,7 @@ export const LYNXSAT: Project = {
   name: "LynxSat",
   context: "In progress / building this winter",
   description: [
-    "A desk satellite that turns on one axis by spinning an internal reaction wheel, similar to how real-world satellites aim without using fuel. The cube’s microcontroller powers a neural network trained with reinforcement learning in simulation to operate the wheel. It then competes against a traditional proportional-derivative controller to see which one does better.",
+    "A desk satellite that turns on one axis by spinning an internal reaction wheel, similar to how real-world satellites aim without using fuel. The cube’s microcontroller powers a neural network trained with reinforcement learning in simulation to operate the wheel. It then competes against a traditional PD controller to see which one does better.",
     "An onboard camera and a Raspberry Pi 5 run an AI vision model that keeps the cube pointed at a scale model of the rocket stage that Japan’s ADRAS-J spacecraft inspected in 2024. Similar to the neural network, the vision model is processed entirely on the cube, with nothing sent to a computer.",
   ],
   tech: ["C++", "Python", "PyTorch", "Stable-Baselines3", "YOLO", "NCNN"],
