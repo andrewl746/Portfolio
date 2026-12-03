@@ -2333,10 +2333,10 @@ html:root:root:root :is(#about, #about-me, #projects, #experience, #awards) .m-n
   font-variant-numeric: lining-nums;
   color: #fff;
 }
-html:root:root:root :is(#about, #about-me, #projects, #experience, #awards) :is(.m-meta, .m-intro) .m-num.m-key { font-weight: 500; }
-html:root:root:root:root #experience .m-blurb .m-num.m-key { font-size: 1em; font-weight: 600; }
+html:root:root:root :is(#about, #about-me, #projects, #experience, #awards) .m-meta .m-num.m-key { font-weight: 500; }
+html:root:root:root:root #experience .m-blurb .m-num.m-key { font-size: 1em; font-weight: inherit; color: inherit; }
 html:root:root:root :is(#about, #about-me, #projects, #experience, #awards) a .m-num.m-key { color: inherit; }
-html:root:root:root :is(#about, #about-me, #projects, #experience, #awards) :is(.m-award-result, .m-meta) .m-num.m-key {
+html:root:root:root :is(#about, #about-me, #projects, #experience, #awards) :is(.m-award-result, .m-meta, .m-intro) .m-num.m-key {
   font-family: inherit;
   font-size: 1em;
   font-style: inherit;
