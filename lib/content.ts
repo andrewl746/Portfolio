@@ -242,16 +242,16 @@ export type ExperienceEntry = {
 export const EXPERIENCE: ExperienceEntry[] = [
   {
     org: "Instant Scaling",
-    role: "Artificial Intelligence Engineer",
+    role: "AI Engineer",
     period: "Nov 2026 to Present",
     blurb:
       "Performance marketing agency that runs Meta ad campaigns for direct-to-consumer brands.",
     link: "https://instantscaling.com/",
     bullets: [
       "Built a prediction feature for a performance marketing company’s analytics tool. It shows media buyers how much of each ad’s sales will likely be refunded within 60 days, weeks before the real figure is in.",
-      "Reduced prediction error by 30% compared to expecting every ad to refund at the same rate. Tested on 300+ past ads using only the data known at the time.",
-      "Made the machine learning model that predicts refunds from early warning signs learn up to 5.9x faster with identical results.",
-      "Made the main page load 40x faster by using results calculated overnight instead of recomputing them on every visit.",
+      "Reduced prediction error by 30% compared to expecting every ad to refund at the same rate, and found 59% of the worst ads versus 17% by chance. Tested on 300+ past ads using only the data known at the time.",
+      "Made the machine learning model that predicts refunds from early warning signs learn up to 5.9× faster with identical results.",
+      "Made the main page load 40× faster by using results calculated overnight instead of recomputing them on every visit.",
     ],
   },
   {
