@@ -76,7 +76,7 @@ export const ABOUT = {
   // Three fun facts beside the text: a label, then a short answer.
   facts: [
     { label: "Dream industry", value: "Space" },
-    { label: "LLM tokens burned", value: "50B+" },
+    { label: "LLM tokens burned", value: "60B+" },
     { label: "Favourite food", value: "Sichuan dumplings" },
   ],
   portrait: {
