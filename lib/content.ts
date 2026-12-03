@@ -142,6 +142,7 @@ export const PROJECTS: Project[] = [
     },
     tech: ["Python", "scikit-learn", "DuckDB", "FastAPI", "React"],
     live: "https://pyronac.andrewli.app",
+    video: "https://www.youtube.com/watch?v=5FbpRLP47Xo",
     github: "https://github.com/andrewl746/pyronac",
     image: {
       src: "/projects/pyronac-bases.webp",
@@ -208,7 +209,7 @@ export const AWARDS: { group: string; awards: Award[] }[] = [
         event: "NASA Space Apps Toronto",
         result: "NRTH 2027 Startup Pass Award",
         year: "2026",
-        link: "https://www.spaceappschallenge.org/2026/find-a-team/geesetronauts-ii/?tab=project",
+        link: "https://www.spaceappschallenge.org/2026/find-a-team/geesetronauts-ii/?tab=details",
       },
       {
         event: "Hack Canada",
