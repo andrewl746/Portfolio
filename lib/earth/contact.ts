@@ -1,9 +1,9 @@
 // The Contact pass: what the last screen draws over the finale's Earth. A
 // ring stands on Waterloo's lights with its name beside it. While the ember
-// satellite is above Waterloo's horizon a line links the two, the way a
-// ground station holds a satellite, and for as long as that link stands the
-// viewfinder brackets lock onto the satellite and its height and speed show
-// beside it.
+// satellite is above Waterloo's horizon its signal runs down to Waterloo as a
+// stream of short pulses along the line of sight, the way a ground station
+// hears a satellite, and for as long as that link stands the viewfinder
+// brackets lock onto the satellite and its height and speed show beside it.
 //
 // It has a canvas of its own, above everything else the scene draws and the
 // shade under the footer, and under the footer's own words. The stage calls
@@ -22,12 +22,14 @@ const WATERLOO = ecef(43.4643, -80.5204, RE);
 const PLACE = "Waterloo";
 /** A ground station hears a satellite once it is this far above the horizon, degrees. */
 const MASK = 5;
-/** Where the link would run along the orbit's own line, its middle stands
- *  this far off it, px. */
-const CLEAR = 22;
-/** The brackets close on the satellite in this long, ms, and the link's line
- *  runs out to it in the same time. */
+/** The brackets close on the satellite in this long, ms. */
 const CLOSE = 260;
+/** The signal's pulses: how fast they run down the line of sight, px a
+ *  second, how far apart they come, px, and the length of each one's fading
+ *  tail, px. The same on every screen, so a longer link carries more of them. */
+const PULSE_SPEED = 120;
+const PULSE_GAP = 26;
+const PULSE_TAIL = 9;
 
 /** One frame, as the stage has it. */
 export type PassFrame = {
@@ -230,55 +232,6 @@ export function createContactPass({
   let linkedAt = 0;
   let linkUp = 0; // how firmly the link stands, 0 to 1: the strength its line is drawn at
 
-  // Where the line of sight from Waterloo would run along the orbit's own
-  // line, it bows off it instead. On a phone Waterloo lies almost exactly on
-  // the orbit's path as drawn, so for the whole pass a straight line would
-  // lie within 2 px of the orbit's and read as part of it. It bows to the
-  // outside of the orbit's curve, which stays the same side all pass (the
-  // side the orbit happens to be on flips with every pixel), far enough for
-  // its middle to stand CLEAR px off the orbit, less on a short line. It
-  // eases in and out, so it never jumps. On a laptop the two never meet and
-  // the line stays straight.
-  let bowNow = 0;
-  let bowAt = 0;
-  function linkBow(cam: Camera, ember: { orbit: Ring; u: number }, pin: Seen, sat: Seen, now: number) {
-    let want = 0;
-    const dx = sat.x - pin.x;
-    const dy = sat.y - pin.y;
-    const L = Math.hypot(dx, dy);
-    if (L > 40) {
-      // The orbit from a little ahead of the satellite to well behind it, on screen.
-      const pts: Seen[] = [];
-      for (let k = -24; k <= 60; k++) pts.push(see(cam, orbitPoint(ember.orbit, ember.u - k * 0.02)));
-      // Where it comes nearest the line, along the line's middle stretch.
-      let best: { off: number; i: number } | null = null;
-      for (let i = 0; i < pts.length; i++) {
-        const p = pts[i];
-        if (p.z <= 0) continue;
-        const along = ((p.x - pin.x) * dx + (p.y - pin.y) * dy) / (L * L);
-        if (along < 0.15 || along > 0.85) continue;
-        const off = (dx * (p.y - pin.y) - dy * (p.x - pin.x)) / L; // signed: + is to the line's left
-        if (!best || Math.abs(off) < Math.abs(best.off)) best = { off, i };
-      }
-      const clear = Math.min(CLEAR, L * 0.22);
-      if (best && Math.abs(best.off) < clear) {
-        // Which way the orbit bends there: from a point to the middle of its
-        // neighbours points into the bend, so its outside is the other way.
-        const a = pts[Math.max(0, best.i - 3)];
-        const b = pts[best.i];
-        const d = pts[Math.min(pts.length - 1, best.i + 3)];
-        const inward = ((a.x + d.x) / 2 - b.x) * (-dy / L) + ((a.y + d.y) / 2 - b.y) * (dx / L);
-        const out = inward > 0 ? -1 : 1; // the outside, as a side of the line (+ is its left)
-        // Past the orbit if it is on the outside, short of it if it is inside.
-        want = out * (clear + best.off * out);
-      }
-    }
-    const dt = Math.min(0.1, (now - (bowAt || now)) / 1000);
-    bowAt = now;
-    bowNow = reduced ? want : bowNow + (want - bowNow) * Math.min(1, dt * 10);
-    return Math.abs(bowNow) < 0.3 ? 0 : bowNow;
-  }
-
   /** The pin and its name, and the link while the satellite is in contact.
    *  `at` is where the satellite is, and `sat` how the camera sees it. */
   function pass(f: PassFrame, at: Vec3 | null, sat: Seen | null, now: number) {
@@ -303,11 +256,7 @@ export function createContactPass({
     // reads as a mistake.
     const onScreen = !!sat && sat.z > 0 && sat.x > -10 && sat.x < f.W + 10 && sat.y > f.top && sat.y < f.H - 4;
     const inContact = onScreen && up > MASK;
-    if (inContact && !linked) {
-      linkedAt = now;
-      bowNow = 0;
-      bowAt = 0;
-    }
+    if (inContact && !linked) linkedAt = now;
     linked = inContact;
     linkUp = inContact ? Math.min(1, (up - MASK) / 6) * show : 0;
 
@@ -323,33 +272,52 @@ export function createContactPass({
       c.restore();
     };
 
-    // The link: an ember hairline from the pin to the satellite.
-    if (inContact && sat && f.ember) {
-      // It runs out from Waterloo to the satellite as the link forms, in the
-      // time the brackets take to close on it.
-      const reach = reduced ? 1 : 1 - Math.pow(1 - Math.min(1, (now - linkedAt) / CLOSE), 3);
-      const bow = linkBow(f.cam, f.ember, pin, sat, now);
-      behindWords(() => {
-        c.strokeStyle = rgba(EMBER, 0.6 * linkUp);
-        c.lineWidth = 1;
-        c.beginPath();
-        c.moveTo(pin.x, pin.y);
-        if (!bow) c.lineTo(pin.x + (sat.x - pin.x) * reach, pin.y + (sat.y - pin.y) * reach);
-        else {
-          // A curve whose middle stands `bow` px off the straight line: its
-          // control point is the line's middle pushed out twice that. As the
-          // link forms, only the first `reach` of the curve is drawn.
-          const L = Math.hypot(sat.x - pin.x, sat.y - pin.y);
-          const cx = (pin.x + sat.x) / 2 - ((sat.y - pin.y) / L) * 2 * bow;
-          const cy = (pin.y + sat.y) / 2 + ((sat.x - pin.x) / L) * 2 * bow;
-          const ax = pin.x + (cx - pin.x) * reach;
-          const ay = pin.y + (cy - pin.y) * reach;
-          const bx = cx + (sat.x - cx) * reach;
-          const by = cy + (sat.y - cy) * reach;
-          c.quadraticCurveTo(ax, ay, ax + (bx - ax) * reach, ay + (by - ay) * reach);
-        }
-        c.stroke();
-      });
+    // The link: the satellite's signal, short ember pulses running straight
+    // down the line of sight to Waterloo. A radio link is straight, and a
+    // stream of pulses stays apart from the orbit's own line, which on a
+    // phone runs almost alongside it.
+    if (inContact && sat) {
+      const dx = pin.x - sat.x;
+      const dy = pin.y - sat.y;
+      const L = Math.hypot(dx, dy);
+      if (L > 12) {
+        const ux = dx / L;
+        const uy = dy / L;
+        // The stream spans the whole line from the start, since a signal
+        // arrives at once: as the link forms it runs out from the satellite to
+        // Waterloo in the time the brackets take to close, then flows on. The
+        // pulses are spaced from Waterloo's end (`run` counts from L), so they
+        // reach it at a steady beat however the satellite moves. With reduced
+        // motion the stream stands still.
+        const reach = reduced ? L : L * (1 - Math.pow(1 - Math.min(1, (now - linkedAt) / CLOSE), 3));
+        const run = L + PULSE_GAP / 2 + (reduced ? 0 : ((now - linkedAt) / 1000) * PULSE_SPEED);
+        const skip = Math.ceil((run - L) / PULSE_GAP);
+        behindWords(() => {
+          c.lineWidth = 1.5;
+          c.lineCap = "round";
+          for (let d = run - skip * PULSE_GAP; d >= 0; d -= PULSE_GAP) {
+            // While the link forms, the stream ends where it has reached.
+            const head = Math.min(d, reach);
+            const tail = Math.max(0, d - PULSE_TAIL);
+            if (head - tail < 0.5) continue;
+            // Each pulse comes out of the satellite's glow and sinks into Waterloo's ring.
+            const a = 0.9 * linkUp * smoothstep(0, 14, head) * smoothstep(0, 12, L - head);
+            if (a < 0.01) continue;
+            const x0 = sat.x + ux * tail;
+            const y0 = sat.y + uy * tail;
+            const x1 = sat.x + ux * head;
+            const y1 = sat.y + uy * head;
+            const g = c.createLinearGradient(x0, y0, x1, y1);
+            g.addColorStop(0, rgba(EMBER, 0));
+            g.addColorStop(1, rgba(EMBER, a));
+            c.strokeStyle = g;
+            c.beginPath();
+            c.moveTo(x0, y0);
+            c.lineTo(x1, y1);
+            c.stroke();
+          }
+        });
+      }
     }
 
     // The pin: a ring on Waterloo's lights. As a link forms, a second ring
