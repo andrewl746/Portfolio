@@ -2431,3 +2431,20 @@ html:root .m-testbed-stage[data-shot="failed"] + .m-demo { display: none; }
 /* The same without scripts, where nothing can start it. */
 html:not(.js) .m-testbed-stage,
 html:not(.js) .m-demo { display: none; }
+
+/* While the page loads it looks the same wherever it opens: dark, with the
+   stars and the loading line once the wait runs long. Opened partway down,
+   by a link to a section or a reload there, the sections would show around
+   the line, so they wait out of sight as the first screen's words do and come
+   in with the Earth. If the scene never starts they show themselves after a
+   few seconds, as the first screen does, and without scripts they never hide. */
+html.js:root .coast:not([data-scene]) :is(.page, .end) {
+  opacity: 0;
+  visibility: hidden;
+  animation: m-late-show 0.4s ease-out 4s forwards;
+}
+html.js:root .coast[data-scene="wait"] :is(.page, .end) {
+  opacity: 0;
+  visibility: hidden;
+}
+html.js:root .coast[data-scene="on"] :is(.page, .end) { transition: opacity 0.45s ease-out; }
