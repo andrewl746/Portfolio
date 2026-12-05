@@ -128,7 +128,7 @@ export const FLAGSHIP: Project = {
 export const PROJECTS: Project[] = [
   {
     name: "Pyronac",
-    context: "NASA Space Apps 2026",
+    context: "NASA Space Apps Toronto 2026",
     award: "NRTH 2027 Startup Pass Award",
     description: [
       "Merges NASA’s MODIS and VIIRS satellite fire data into one consistent record for Canada, India, and Brazil from 2003 to now. I led the technical design and built a harmonization model that cut the gap between the two satellites’ monthly fire counts from 78.5% to 9.2% on years it was never trained on.",
