@@ -129,7 +129,7 @@ export const PROJECTS: Project[] = [
   {
     name: "Pyronac",
     context: "NASA Space Apps 2026",
-    award: "NRTH Startup Pass Award",
+    award: "NRTH 2027 Startup Pass Award",
     description: [
       "Merges NASA’s MODIS and VIIRS satellite fire data into one consistent record for Canada, India, and Brazil from 2003 to now. I led the technical design and built a harmonization model that cut the gap between the two satellites’ monthly fire counts from 78.5% to 9.2% on years it was never trained on.",
       "The model is necessary because VIIRS reports about 5 times more hotspots than MODIS, so the raw fire counts jumped when VIIRS came online in 2012 even though nothing had changed on the ground. I also built a tool that picks optimal locations for firefighting bases. On a decade of data it had never seen, its sites covered 3 times more hotspots than bases placed where fires had burned before.",
