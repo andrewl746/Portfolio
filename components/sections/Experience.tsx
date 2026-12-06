@@ -4,7 +4,8 @@ import Constellation from "@/components/Constellation";
 
 // Each job: its dates, name and role on the left, and beside them what the
 // place is and the points, laid out as a ledger (.m-job in globals.css). A
-// job still held is marked (m-now) and opens with a filled dot.
+// job still held is marked (m-now) and opens with a filled dot. The points are
+// numbered, since they're written to be read in order.
 export default function Experience() {
   return (
     <section id="experience" className="section">
@@ -49,11 +50,16 @@ export default function Experience() {
                     <p className="mt-2 text-xs leading-relaxed text-dim m-blurb">{figures(e.blurb)}</p>
                   )}
                   {e.bullets && e.bullets.length > 0 && (
-                    <ul className="mt-3 space-y-2 text-sm leading-relaxed text-body m-bullets">
-                      {e.bullets.map((b) => (
-                        <li key={b}>{figures(b)}</li>
+                    <ol className="mt-3 space-y-2 text-sm leading-relaxed text-body m-bullets">
+                      {e.bullets.map((b, i) => (
+                        <li key={b}>
+                          <span className="m-pt-n" aria-hidden="true">
+                            {i + 1}
+                          </span>
+                          <span className="m-pt-text">{figures(b)}</span>
+                        </li>
                       ))}
-                    </ul>
+                    </ol>
                   )}
                 </div>
               </div>

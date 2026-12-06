@@ -2448,3 +2448,20 @@ html.js:root .coast[data-scene="wait"] :is(.page, .end) {
   visibility: hidden;
 }
 html.js:root .coast[data-scene="on"] :is(.page, .end) { transition: opacity 0.45s ease-out; }
+
+/* A job's points are written to be read in order, which two columns side by
+   side don't show by themselves, so each point carries its number in a narrow
+   column of its own, set like the dates. */
+html:root:root #experience .m-bullets > li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: baseline;
+}
+html:root:root #experience .m-pt-n {
+  font-family: var(--m-mono);
+  font-size: 13px;
+  line-height: 24px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
