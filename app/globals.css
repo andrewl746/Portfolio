@@ -1521,7 +1521,7 @@ html:root .coast[data-scene="on"] > .starfield { transition: opacity 0.45s ease-
   html:root .coast .scene-loading,
   html:root .coast > .starfield { transition: none !important; }
 }
-:is(#nebulosity, #lynxsat) { scroll-margin-top: calc(var(--bar, 64px) + 32px); }
+.project[id] { scroll-margin-top: calc(var(--bar, 64px) + 32px); }
 html:root .topbar[data-top] .topbar-resume { opacity: 0; visibility: hidden; }
 @media (prefers-reduced-motion: no-preference) {
   html:root:root .topbar .topbar-resume {

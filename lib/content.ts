@@ -230,12 +230,15 @@ export const AWARDS: { group: string; awards: Award[] }[] = [
   },
 ];
 
+// A sentence with one name in it linked, as in HERO_LINES.
+export type LinkedText = { before: string; name: string; href: string; after: string };
+
 export type ExperienceEntry = {
   org: string;
   role: string;
   period: string;
   blurb?: string;
-  bullets?: string[];
+  bullets?: (string | LinkedText)[];
   link?: string;
 };
 
@@ -290,7 +293,12 @@ export const EXPERIENCE: ExperienceEntry[] = [
     bullets: [
       "Led a team of 6 trainers. All 4 junior teams I coached placed 1st at Western University’s Science Olympics.",
       "Created the first structured training program and recruited experienced competitors as trainers.",
-      "Then developed OlympIQ, which is set to run scheduling and signups for the team.",
+      {
+        before: "Then developed ",
+        name: "OlympIQ",
+        href: "#olympiq",
+        after: ", which is set to run scheduling and signups for the 2027 season.",
+      },
     ],
     link: "https://vpciscienceolympics.wixsite.com/vpci-science-olympic",
   },

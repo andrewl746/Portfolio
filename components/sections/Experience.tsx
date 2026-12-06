@@ -52,11 +52,26 @@ export default function Experience() {
                   {e.bullets && e.bullets.length > 0 && (
                     <ol className="mt-3 space-y-2 text-sm leading-relaxed text-body m-bullets">
                       {e.bullets.map((b, i) => (
-                        <li key={b}>
+                        <li key={typeof b === "string" ? b : b.before + b.name + b.after}>
                           <span className="m-pt-n" aria-hidden="true">
                             {i + 1}
                           </span>
-                          <span className="m-pt-text">{figures(b)}</span>
+                          <span className="m-pt-text">
+                            {typeof b === "string" ? (
+                              figures(b)
+                            ) : (
+                              <>
+                                {figures(b.before)}
+                                <a
+                                  href={b.href}
+                                  className="m-ul text-primary underline decoration-ember/60 underline-offset-4 transition-colors hover:text-ember"
+                                >
+                                  {b.name}
+                                </a>
+                                {figures(b.after)}
+                              </>
+                            )}
+                          </span>
                         </li>
                       ))}
                     </ol>

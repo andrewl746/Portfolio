@@ -197,7 +197,7 @@ export default async function Projects() {
         </div>
         {PROJECTS.map((p) => (
           <div key={p.name} className="reveal">
-            <Row p={p} />
+            <Row p={p} id={p.name.toLowerCase()} />
           </div>
         ))}
       </div>
