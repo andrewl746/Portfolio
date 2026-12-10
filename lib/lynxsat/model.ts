@@ -181,8 +181,8 @@ export async function buildModel(rest: () => Promise<void>, keep: <T extends Hel
   const flywheel = new THREE.Group();
   flywheel.position.y = 16.75;
   add(flywheel);
-  flywheel.add(mesh(cyl(4.15, 4.15, 0.5, 72), MAT.brass));
-  const rim = mesh(new THREE.TorusGeometry(3.98, 0.42, 20, 96), MAT.brass);
+  flywheel.add(mesh(cyl(3.75, 3.75, 0.5, 72), MAT.brass));
+  const rim = mesh(new THREE.TorusGeometry(3.58, 0.42, 20, 96), MAT.brass); // 80 mm across
   rim.rotation.x = Math.PI / 2;
   flywheel.add(rim);
   flywheel.add(mesh(cyl(0.95, 0.95, 0.95, 32), MAT.darkMetal));
@@ -193,15 +193,28 @@ export async function buildModel(rest: () => Promise<void>, keep: <T extends Hel
     spoke.rotation.y = -a;
     flywheel.add(spoke);
   }
-  flywheel.add(at(mesh(cyl(0.34, 0.34, 0.08, 20), MAT.ledOn), 3.2, 0.3, 0));
-  add(at(mesh(cyl(5.4, 5.4, 2.6, 72, true), MAT.guard), 0, 16.25, 0));
-  [14.97, 17.53].forEach((y) => {
-    const lip = mesh(new THREE.TorusGeometry(5.4, 0.13, 10, 96), MAT.guard);
-    lip.rotation.x = Math.PI / 2;
-    lip.position.y = y;
-    add(lip);
-  });
-  add(at(mesh(cyl(5.56, 5.56, 0.12, 72), MAT.clear), 0, 17.62, 0));
+  flywheel.add(at(mesh(cyl(0.34, 0.34, 0.08, 20), MAT.ledOn), 2.8, 0.3, 0));
+  // The guard: a square PETG frame 99.6 mm across with corner pillars and base
+  // rails, four clear polycarbonate panes that slide into slots in the pillars,
+  // and a PETG lid. Widths are true. Heights are squeezed by K to fit this
+  // model's wheel bay, which is 41 mm tall where the real one is 52 mm.
+  const GH = 4.98; // half the frame's width
+  const GB = 15.075; // the middle deck's top
+  const K = (19.2 - GB) / 5.2;
+  const GT = GB + 4.6 * K; // the frame's top
+  [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([sx, sz]) => add(at(mesh(new THREE.BoxGeometry(1.18, GT - GB, 1.18), MAT.guard), sx * (GH - 0.59), (GB + GT) / 2, sz * (GH - 0.59))));
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2;
+    const bar = mesh(new THREE.BoxGeometry(0.68, K, 2 * GH - 2.36), MAT.guard);
+    bar.position.set(Math.cos(a) * (GH - 0.34), GB + K / 2, Math.sin(a) * (GH - 0.34));
+    bar.rotation.y = -a;
+    add(bar);
+    const pane = mesh(new THREE.BoxGeometry(0.16, 3.8 * K, 8.5), MAT.clear);
+    pane.position.set(Math.cos(a) * 4.58, GB + 2.6 * K, Math.sin(a) * 4.58);
+    pane.rotation.y = -a;
+    add(pane);
+  }
+  add(at(mesh(new THREE.BoxGeometry(10, 0.2 * K, 10), MAT.guard), 0, GT + 0.1 * K, 0));
   await rest();
   // Upper deck: the Pi with its cooler, the Pico, the gyro, the motor driver, the camera.
   add(at(mesh(rbox(16.6, 0.4, 16.6, 0.15), MAT.deck), 0, 19.4, 0));
