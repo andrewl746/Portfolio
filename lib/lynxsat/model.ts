@@ -172,7 +172,6 @@ export async function buildModel(rest: () => Promise<void>, keep: <T extends Hel
   add(at(mesh(rbox(16.6, 0.4, 16.6, 0.15), MAT.deck), 0, 11.4, 0));
   add(at(mesh(rbox(9.8, 2.6, 6.6, 0.7, 4), MAT.bank), 0, 12.9, 0));
   for (let i = 0; i < 4; i++) add(at(mesh(new THREE.BoxGeometry(0.06, 0.16, 0.34), MAT.ledOn), 4.92, 13.5, -0.9 + i * 0.6));
-  add(at(mesh(new THREE.BoxGeometry(2.0, 0.1, 1.6), MAT.pcbBlue), 6.3, 11.66, 5.2));
   await rest();
   // Middle deck: the motor and the brass reaction wheel, inside its guard.
   add(at(mesh(rbox(16.6, 0.35, 16.6, 0.15), MAT.deck), 0, 14.9, 0));
@@ -216,7 +215,7 @@ export async function buildModel(rest: () => Promise<void>, keep: <T extends Hel
   }
   add(at(mesh(new THREE.BoxGeometry(10, 0.2 * K, 10), MAT.guard), 0, GT + 0.1 * K, 0));
   await rest();
-  // Upper deck: the Pi with its cooler, the Pico, the gyro, the motor driver, the camera.
+  // Upper deck: the Pi with its cooler, the Pico, the gyro, the motor driver, the power trigger, the Pi's 5 V supply, the camera.
   add(at(mesh(rbox(16.6, 0.4, 16.6, 0.15), MAT.deck), 0, 19.4, 0));
   add(at(mesh(new THREE.BoxGeometry(8.5, 0.16, 5.6), MAT.pcbGreen), 2.1, 20.18, -1.8));
   add(at(mesh(rbox(5.3, 0.9, 4.6, 0.12), MAT.black), 1.7, 20.72, -1.8));
@@ -227,6 +226,11 @@ export async function buildModel(rest: () => Promise<void>, keep: <T extends Hel
   add(at(mesh(new THREE.BoxGeometry(2.5, 0.1, 1.8), MAT.pcbBlue), -1.4, 19.66, 0.8));
   add(at(mesh(new THREE.BoxGeometry(2.4, 0.1, 2.0), MAT.pcbTeal), -4.7, 19.66, -3.4));
   add(at(mesh(rbox(0.8, 0.7, 1.6, 0.06), MAT.terminal), -5.5, 20.05, -3.4));
+  add(at(mesh(new THREE.BoxGeometry(2.0, 0.1, 1.6), MAT.pcbBlue), -4.0, 19.66, -5.9));
+  add(at(mesh(new THREE.BoxGeometry(2.03, 0.1, 1.78), MAT.pcbBlue), 5.5, 19.66, 6.8));
+  add(at(mesh(new THREE.BoxGeometry(0.7, 0.4, 0.7), MAT.black), 5.5, 19.91, 6.8));
+  add(at(mesh(new THREE.BoxGeometry(2.03, 0.1, 2.54), MAT.pcbGreen), 5.5, 19.66, 4.4));
+  add(at(mesh(new THREE.BoxGeometry(1.4, 0.7, 1.31), MAT.silver), 4.92, 20.06, 4.4));
   add(at(mesh(new THREE.BoxGeometry(0.12, 2.4, 2.5), MAT.pcbGreen), 7.74, EYE, 0));
   add(at(mesh(new THREE.BoxGeometry(0.5, 0.85, 0.85), MAT.black), 8.02, EYE, 0));
   const lens = mesh(cyl(0.42, 0.42, 0.9, 32), MAT.black);
