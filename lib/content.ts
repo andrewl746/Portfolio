@@ -187,7 +187,7 @@ export const PROJECTS: Project[] = [
   {
     name: "OlympIQ",
     context: "Live at olympiq.ca",
-    line: "Schedules a 60+ member Science Olympics team instantly, a job that used to take 10+ hours by hand.",
+    line: "Set to run scheduling for a 60+ member Science Olympics team, a job that used to take 10+ hours by hand.",
     note: "Live at olympiq.ca",
     description: [
       "Set to run scheduling for my high school’s Science Olympics team. A custom algorithm assigns 60+ competitors to events instantly, a job that used to take the executives 10+ hours by hand.",
@@ -266,7 +266,7 @@ export const EXPERIENCE: ExperienceEntry[] = [
     org: "Instant Scaling",
     role: "AI Engineer",
     period: "Nov 2026 to Present",
-    line: "Built a feature that predicts ad refunds with 30% less error.",
+    line: "Built a feature that predicts ad refunds with 30% less error than a flat rate.",
     blurb:
       "Performance marketing agency that runs Meta ad campaigns for direct-to-consumer brands.",
     link: "https://instantscaling.com/",
