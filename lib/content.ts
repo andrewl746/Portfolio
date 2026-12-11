@@ -1,6 +1,11 @@
 export type Project = {
   name: string;
   context: string;
+  // The project in one line, for the Overview.
+  line: string;
+  // The short note beside its name there: a credit, a count, where it lives.
+  // {downloads} is filled in as it is in `stat`.
+  note: string;
   // Two paragraphs: what it does and the headline result, then the story
   // behind it, so a reader can stop after the first.
   description: string[];
@@ -92,6 +97,8 @@ export const ABOUT = {
 export const LYNXSAT: Project = {
   name: "LynxSat",
   context: "In progress / building this winter",
+  line: "A desk satellite that tracks a model of space junk.",
+  note: "In progress",
   description: [
     "A desk satellite that turns on one axis by spinning an internal reaction wheel, similar to how real-world satellites aim without using fuel. The cube’s microcontroller powers a neural network trained with reinforcement learning in simulation to operate the wheel. It then competes against a traditional PD controller to see which one does better.",
     "An onboard camera and a Raspberry Pi 5 run an AI vision model that keeps the cube pointed at a scale model of the rocket stage that Japan’s ADRAS-J spacecraft inspected in 2024. Similar to the neural network, the vision model is processed entirely on the cube, with nothing sent to a computer.",
@@ -102,6 +109,8 @@ export const LYNXSAT: Project = {
 export const FLAGSHIP: Project = {
   name: "Nebulosity",
   context: "Live at nebulosity.ca",
+  line: "Makes Claude Code up to 4.4× faster on questions that span many files.",
+  note: "{downloads} downloads",
   description: [
     "Makes Claude Code up to 4.4× faster on questions that span many files, and fully right in 42 of 42 test runs versus 29 without it. It gives Claude Code a live map of how a large codebase fits together, so it can answer questions with one tool call instead of a chain of searches.",
     "Nebulosity is published on npm, the VS Code Marketplace, and Open VSX, and you can explore its interactive map in VS Code or the browser.",
@@ -129,6 +138,8 @@ export const PROJECTS: Project[] = [
   {
     name: "Pyronac",
     context: "NASA Space Apps Toronto 2026",
+    line: "Cut the gap between two NASA satellites’ fire counts from 78.5% to 9.2%.",
+    note: "NRTH 2027 Startup Pass Award",
     award: "NRTH 2027 Startup Pass Award",
     description: [
       "Merges NASA’s MODIS and VIIRS satellite fire data into one consistent record for Canada, India, and Brazil from 2003 to now. I led the technical design and built a harmonization model that cut the gap between the two satellites’ monthly fire counts from 78.5% to 9.2% on years it was never trained on.",
@@ -152,6 +163,8 @@ export const PROJECTS: Project[] = [
   {
     name: "Suplex",
     context: "Hack the Valley 2026",
+    line: "Checks any Toronto address against the City’s 4 multiplex designs in under 50 ms.",
+    note: "Featured in Toronto’s Open Data Gallery",
     description: [
       "Checks any Toronto address against the City’s 4 pre-approved multiplex designs and shows the result in 3D. It’s now featured in the City of Toronto’s Open Data Gallery.",
       "I led the technical design and built the rules engine, which screened all 495,456 lots in Toronto against the zoning by-law and answers a single address in under 50 ms. I also built the FastAPI backend and the three.js 3D scene.",
@@ -174,6 +187,8 @@ export const PROJECTS: Project[] = [
   {
     name: "OlympIQ",
     context: "Live at olympiq.ca",
+    line: "Schedules a 60+ member Science Olympics team instantly, a job that used to take 10+ hours by hand.",
+    note: "Live at olympiq.ca",
     description: [
       "Set to run scheduling for my high school’s Science Olympics team. A custom algorithm assigns 60+ competitors to events instantly, a job that used to take the executives 10+ hours by hand.",
       "It respects everyone’s preferences, avoids time conflicts, flags anything it can’t resolve, and exports the schedule to Excel. It was piloted with the executives in summer 2026 before the full rollout for the 2027 season.",
@@ -237,6 +252,9 @@ export type ExperienceEntry = {
   org: string;
   role: string;
   period: string;
+  // The job in one line: it opens the job's entry and is its row in the
+  // Overview.
+  line: string;
   blurb?: string;
   bullets?: (string | LinkedText)[];
   link?: string;
@@ -248,6 +266,7 @@ export const EXPERIENCE: ExperienceEntry[] = [
     org: "Instant Scaling",
     role: "AI Engineer",
     period: "Nov 2026 to Present",
+    line: "Built a feature that predicts ad refunds with 30% less error.",
     blurb:
       "Performance marketing agency that runs Meta ad campaigns for direct-to-consumer brands.",
     link: "https://instantscaling.com/",
@@ -262,6 +281,7 @@ export const EXPERIENCE: ExperienceEntry[] = [
     org: "UW Orbital",
     role: "Software Engineer, Ground Station",
     period: "Sep 2026 to Present",
+    line: "Building the Mission Control Centre for Waterloo’s first student satellite to launch into space.",
     blurb:
       "The University of Waterloo’s satellite design team, building a 3U CubeSat to be the first satellite launched by Waterloo students. Now competing for the Canadian Space Agency’s CUBICS program.",
     bullets: [
@@ -274,6 +294,7 @@ export const EXPERIENCE: ExperienceEntry[] = [
     org: "Marble Investments",
     role: "Software Engineer",
     period: "Sep 2026 to Nov 2026",
+    line: "Built a news pipeline for 194 stocks that filters out noise at 97% precision.",
     blurb:
       "Equity research firm backed by private capital, investing in the trends reshaping the world.",
     link: "https://www.marbleinvestments.ca/",
@@ -288,6 +309,7 @@ export const EXPERIENCE: ExperienceEntry[] = [
     org: "Science Olympics Team",
     role: "Head Trainer",
     period: "Feb 2023 to Jun 2026",
+    line: "Coached 4 junior teams that all placed 1st at Western University’s Science Olympics.",
     blurb:
       "Victoria Park Collegiate Institute, Toronto. A 60+ member team that competes in science events at Western University and the University of Guelph.",
     bullets: [
@@ -306,6 +328,7 @@ export const EXPERIENCE: ExperienceEntry[] = [
     org: "Kurius",
     role: "C++ Instructor",
     period: "Jul 2024 to Aug 2024",
+    line: "Taught a 5-week C++ course to 11 university students.",
     blurb:
       "Nonprofit coding organization providing free courses and tools to over 2,200 members worldwide.",
     bullets: [

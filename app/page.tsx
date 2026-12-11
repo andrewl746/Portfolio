@@ -4,6 +4,7 @@ import Sky from "@/components/Sky";
 import TopBar from "@/components/TopBar";
 import EarthScene from "@/components/EarthScene";
 import Hero from "@/components/sections/Hero";
+import Overview from "@/components/sections/Overview";
 import About from "@/components/sections/About";
 import Projects from "@/components/sections/Projects";
 import Experience from "@/components/sections/Experience";
@@ -44,6 +45,7 @@ export default function Home() {
       <main>
         <Hero />
         <div data-scene="page" className="page">
+          <Overview />
           <About />
           <Projects />
           <Experience />

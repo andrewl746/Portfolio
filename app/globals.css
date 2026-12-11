@@ -2380,3 +2380,70 @@ html:root:root #experience .m-pt-n {
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
+
+/* --- The Overview ---------------------------------------------------------------
+   The page in short: two groups set as Awards' are, a row for every job and
+   every project (components/sections/Overview.tsx). */
+
+/* The note beside a name: a job's role, a project's credit. Set as the page's
+   other brass italic notes are, figures and all. */
+.m-tag {
+  font-family: var(--m-serif);
+  font-optical-sizing: auto;
+  font-style: italic;
+  font-weight: 400;
+  font-size: 16px;
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: var(--brass);
+}
+html:root:root:root #overview .m-tag .m-num.m-key {
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+.m-over .m-award-event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 14px;
+}
+/* A row's one line is read for its figures, so they stand out as they do in
+   a job's points. */
+html:root:root:root #overview .m-award-result .m-num.m-key {
+  font-family: inherit;
+  font-size: 1em;
+  font-style: inherit;
+  font-weight: 600;
+  letter-spacing: 0;
+  font-variant-numeric: lining-nums;
+  color: #fff;
+}
+html:root .m-over .m-award-result { text-wrap: pretty; }
+@media (max-width: 767px) {
+  /* On a phone every row has the same shape: the name, the note under it,
+     the dates, the line. */
+  html:root .m-over li { grid-template-columns: minmax(0, 1fr); }
+  .m-over .m-award-event .m-tag { flex-basis: 100%; margin-top: 2px; }
+  html:root .m-over .m-award-year { grid-column: 1; grid-row: 2; margin-top: 3px; }
+  html:root .m-over li:has(.m-award-year) .m-award-result { grid-row: 3; }
+}
+/* Under the rows: where the rest is. A whole sentence, so it is set in the
+   reading serif like the line under LynxSat's demo (.m-demo-note). Mono is
+   kept for one-line facts. */
+.m-over-note {
+  margin-top: 28px;
+  font-family: var(--m-read);
+  font-optical-sizing: auto;
+  font-size: 15.5px;
+  line-height: 24px;
+  font-variant-numeric: lining-nums;
+  color: var(--text-body);
+  text-wrap: pretty;
+}
+@media (max-width: 767px) {
+  .m-over-note { font-size: 16px; line-height: 25px; }
+}
+/* A name in the Overview lands on its job clear of the bar, as the first
+   screen's links land on a project. */
+[data-org][id] { scroll-margin-top: calc(var(--bar, 64px) + 32px); }

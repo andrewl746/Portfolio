@@ -58,3 +58,14 @@ export function columnBreak(text: string): number | null {
   if (!best || best.off > total * 0.2) return null;
   return best.at;
 }
+
+/**
+ * A name as an id, for links within the page: "Science Olympics Team" gives
+ * "science-olympics-team".
+ */
+export function slug(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}

@@ -1,11 +1,12 @@
 import { EXPERIENCE } from "@/lib/content";
-import { figures } from "@/lib/text";
+import { figures, slug } from "@/lib/text";
 import Constellation from "@/components/Constellation";
 
 // Each job: its dates, name and role on the left, and beside them what the
 // place is and the points, laid out as a ledger (.m-job in globals.css). A
 // job still held is marked (m-now) and opens with a filled dot. The points are
-// numbered, since they're written to be read in order.
+// numbered, since they're written to be read in order. Each job carries an id
+// from its name, where its row in the Overview links to.
 export default function Experience() {
   return (
     <section id="experience" className="section">
@@ -20,7 +21,7 @@ export default function Experience() {
 
       <div className="mt-10 space-y-12">
         {EXPERIENCE.map((e) => (
-          <div key={e.org} className="reveal" data-org={e.org}>
+          <div key={e.org} className="reveal" data-org={e.org} id={slug(e.org)}>
             <div
               className={`grid gap-2 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-8 m-job${
                 /present/i.test(e.period) ? " m-now" : ""

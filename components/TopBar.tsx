@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { SITE } from "@/lib/content";
 
 const ENTRIES = [
+  { id: "overview", label: "Overview" },
   { id: "about-me", label: "About" },
   { id: "projects", label: "Projects" },
   { id: "experience", label: "Experience" },

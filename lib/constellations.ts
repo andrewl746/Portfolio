@@ -1,4 +1,5 @@
 export type ConstellationName =
+  | "cygnus"
   | "sagittarius"
   | "orion"
   | "canisMajor"
@@ -17,9 +18,44 @@ type ConstellationData = {
   scale?: number;
 };
 
-// One figure for each section, in the page's order: About, Projects,
-// Experience, Awards, Contact.
+// One figure for each section, in the page's order: Overview, About,
+// Projects, Experience, Awards, Contact.
 export const CONSTELLATIONS: Record<ConstellationName, ConstellationData> = {
+  // Cygnus, dot for dot from NOIRLab's own pattern for it (10 stars, north
+  // up): the swan's body runs from Deneb, the largest, at the tail through Sadr
+  // at the breast and down the long neck to Albireo at the beak. Each wing is a
+  // closed outline: from Sadr out through Delta to Iota and back along Omicron
+  // 2 to Deneb on one side (with Kappa past Iota at the tip), and from Sadr out
+  // through Epsilon to Zeta and back along Nu to Deneb on the other. Left as
+  // the chart has it, the way the sky shows it at its highest over Waterloo,
+  // when it passes almost overhead: the swan glides down to the right, south
+  // along the Milky Way. Climbing in the east it flies level and setting in the
+  // west it stands upright as the Northern Cross, but both are taller or wider
+  // and neither sits as level on a title. Drawn 1.1 times the size the shared
+  // measure gives it: its wings are two closed shapes with short sides, so at
+  // that measure it looks a little smaller than Sagittarius and Gemini, and at
+  // 1.2 it looks larger than they do.
+  cygnus: {
+    scale: 1.1,
+    stars: [
+      [514.8, 526.8, 4], // Deneb (Alpha)
+      [592, 635.2, 3.5], // Sadr (Gamma)
+      [854.9, 870.7, 3], // Albireo (Beta)
+      [727.8, 517.3, 3], // Delta
+      [488.1, 771.6, 3.5], // Epsilon
+      [358.4, 843.5, 3], // Zeta
+      [759.38, 366.73, 2.5], // Iota
+      [791, 323, 2.5], // Kappa
+      [610.8, 472.9, 2.5], // Omicron 2
+      [449.2, 613.8, 2.5], // Nu
+    ],
+    // The body, then one wing and its tip, then the other.
+    edges: [
+      [0, 1], [1, 2],
+      [1, 3], [3, 6], [6, 8], [8, 0], [6, 7],
+      [1, 4], [4, 5], [5, 9], [9, 0],
+    ],
+  },
   // Sagittarius, traced from the reference photo: arrow tip upper-right,
   // teapot bowl at left, spout and handle to the lower right.
   sagittarius: {
@@ -168,6 +204,10 @@ export const CONSTELLATIONS: Record<ConstellationName, ConstellationData> = {
  * goes with the figure, whichever section it stands by.
  */
 export const CARDS: Record<ConstellationName, { name: string; fact: string }> = {
+  cygnus: {
+    name: "Cygnus",
+    fact: "Volunteers spotted a star here in 2015 that dims by up to 22% with no pattern. Astronomers wondered if an alien megastructure was blocking its light, and it still isn’t fully explained.",
+  },
   sagittarius: {
     name: "Sagittarius",
     fact: "The black hole at the centre of our galaxy sits behind these stars. It’s four million times heavier than the Sun, and the first picture of it was taken in 2022.",
