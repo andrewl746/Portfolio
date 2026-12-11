@@ -206,7 +206,7 @@ export const CONSTELLATIONS: Record<ConstellationName, ConstellationData> = {
 export const CARDS: Record<ConstellationName, { name: string; fact: string }> = {
   cygnus: {
     name: "Cygnus",
-    fact: "Volunteers spotted a star here that dims by up to 22% with no pattern. In 2015 astronomers wondered if an alien megastructure was blocking its light, and it still isn’t fully explained.",
+    fact: "Volunteers spotted a star here that dims by up to 22% with no pattern. Astronomers wondered if an alien megastructure was blocking its light, and it still hasn’t been fully explained.",
   },
   sagittarius: {
     name: "Sagittarius",
