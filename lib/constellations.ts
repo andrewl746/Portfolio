@@ -3,7 +3,6 @@ export type ConstellationName =
   | "orion"
   | "canisMajor"
   | "coronaBorealis"
-  | "lyra"
   | "gemini";
 
 type ConstellationData = {
@@ -19,7 +18,7 @@ type ConstellationData = {
 };
 
 // One figure for each section, in the page's order: About, Projects,
-// Experience, Awards, Tech Stack, Contact.
+// Experience, Awards, Contact.
 export const CONSTELLATIONS: Record<ConstellationName, ConstellationData> = {
   // Sagittarius, traced from the reference photo: arrow tip upper-right,
   // teapot bowl at left, spout and handle to the lower right.
@@ -130,24 +129,6 @@ export const CONSTELLATIONS: Record<ConstellationName, ConstellationData> = {
     ],
     edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6]],
   },
-  // Lyra, dot for dot from the NOIRLab reference chart (6 stars): the small
-  // triangle of Epsilon, Vega (the largest) and Zeta, and the lyre's
-  // four-sided frame hanging from Zeta. Turned 60 degrees clockwise, so its
-  // far end is high on the left and Vega low on the right, over the end of
-  // the title. As the chart has it the low end is on the left, where on a
-  // narrow phone it ran into the top of the "k" of "Tech Stack".
-  lyra: {
-    turn: 60,
-    stars: [
-      [327.5, 103.1, 2.5], // Epsilon
-      [355.8, 143, 4], // Vega
-      [298.7, 153.5, 2.5], // Zeta
-      [242.7, 147.5, 2.5], // Delta
-      [164.5, 237.2, 3], // Sulafat
-      [217.8, 244.8, 3], // Sheliak
-    ],
-    edges: [[1, 0], [0, 2], [2, 1], [2, 3], [3, 4], [4, 5], [5, 2]],
-  },
   // Gemini, point-for-point from the NOIRLab reference photo (16 stars,
   // same orientation): top hub with the head star upper-right and a short
   // branch upper-left, a five-star cluster on the left with three branch
@@ -202,10 +183,6 @@ export const CARDS: Record<ConstellationName, { name: string; fact: string }> = 
   coronaBorealis: {
     name: "Corona Borealis",
     fact: "One of its stars flares up about every 80 years, bright enough to see without a telescope. It last did in 1946, so it’s due any night now.",
-  },
-  lyra: {
-    name: "Lyra",
-    fact: "Vega, its brightest star, was our North Star about 14,000 years ago. Earth’s slow wobble will make it the North Star again around the year 13,700.",
   },
   gemini: {
     name: "Gemini",

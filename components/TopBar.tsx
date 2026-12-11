@@ -8,7 +8,6 @@ const ENTRIES = [
   { id: "projects", label: "Projects" },
   { id: "experience", label: "Experience" },
   { id: "awards", label: "Awards" },
-  { id: "tech", label: "Tech Stack" },
   { id: "contact", label: "Contact" },
 ];
 
