@@ -2447,3 +2447,30 @@ html:root .m-over .m-award-result { text-wrap: pretty; }
 /* A name in the Overview lands on its job clear of the bar, as the first
    screen's links land on a project. */
 [data-org][id] { scroll-margin-top: calc(var(--bar, 64px) + 32px); }
+
+/* --- A job opens with its result ------------------------------------------------
+   The same sentence its row in the Overview shows. It is the one bright line
+   of the job: the points under it step back to the reading grey and keep
+   their figures in white, the way a project's story sits under its lead. */
+.m-result {
+  max-width: 36rem;
+  margin-top: 14px;
+  font-family: var(--m-serif);
+  font-optical-sizing: auto;
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  text-wrap: balance;
+}
+html:root:root:root #experience .m-bullets { color: var(--text-body); }
+@media (min-width: 1100px) {
+  /* Beside the name it has the whole column, so it stays on one line, and a
+     hairline parts it from the points as one parts a project's lead from its
+     story. */
+  .m-result { max-width: none; margin-top: 0; }
+  html:root:root:root #experience .m-bullets {
+    margin-top: 14px;
+    border-top: 1px solid var(--p-rule);
+  }
+}

@@ -2,8 +2,8 @@ import { EXPERIENCE } from "@/lib/content";
 import { figures, slug } from "@/lib/text";
 import Constellation from "@/components/Constellation";
 
-// Each job: its dates, name and role on the left, and beside them what the
-// place is and the points, laid out as a ledger (.m-job in globals.css). A
+// Each job: its dates, name and role on the left, and beside them the job in
+// one line (its result), what the place is and the points, laid out as a ledger (.m-job in globals.css). A
 // job still held is marked (m-now) and opens with a filled dot. The points are
 // numbered, since they're written to be read in order. Each job carries an id
 // from its name, where its row in the Overview links to.
@@ -47,6 +47,7 @@ export default function Experience() {
                   {e.role}
                 </div>
                 <div className="m-job-body">
+                  <p className="m-result">{figures(e.line)}</p>
                   {e.blurb && (
                     <p className="mt-2 text-xs leading-relaxed text-dim m-blurb">{figures(e.blurb)}</p>
                   )}
