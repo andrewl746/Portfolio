@@ -2428,11 +2428,6 @@ html:root .m-over .m-award-result { text-wrap: pretty; }
   html:root .m-over .m-award-year { grid-column: 1; grid-row: 2; margin-top: 3px; }
   html:root .m-over li:has(.m-award-year) .m-award-result { grid-row: 3; }
 }
-@media (min-width: 768px) {
-  /* A row's line has the whole row, under the dates as well as under the
-     name, so a job's line stays on one line as a project's does. */
-  html:root .m-over .m-award-result { grid-column: 1 / -1; }
-}
 /* Under the rows: where the rest is. A whole sentence, so it is set in the
    reading serif like the line under LynxSat's demo (.m-demo-note). Mono is
    kept for one-line facts. A rule as wide as both groups parts it from the
