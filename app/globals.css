@@ -2428,11 +2428,20 @@ html:root .m-over .m-award-result { text-wrap: pretty; }
   html:root .m-over .m-award-year { grid-column: 1; grid-row: 2; margin-top: 3px; }
   html:root .m-over li:has(.m-award-year) .m-award-result { grid-row: 3; }
 }
+@media (min-width: 768px) {
+  /* A row's line has the whole row, under the dates as well as under the
+     name, so a job's line stays on one line as a project's does. */
+  html:root .m-over .m-award-result { grid-column: 1 / -1; }
+}
 /* Under the rows: where the rest is. A whole sentence, so it is set in the
    reading serif like the line under LynxSat's demo (.m-demo-note). Mono is
-   kept for one-line facts. */
+   kept for one-line facts. A rule as wide as both groups parts it from the
+   last row, with more room over it than a row's own rule has, so it reads as
+   the section's closing line and not as that row's. */
 .m-over-note {
-  margin-top: 28px;
+  margin-top: 36px;
+  padding-top: 20px;
+  border-top: 1px solid var(--p-rule);
   font-family: var(--m-read);
   font-optical-sizing: auto;
   font-size: 15.5px;
@@ -2443,6 +2452,9 @@ html:root .m-over .m-award-result { text-wrap: pretty; }
 }
 @media (max-width: 767px) {
   .m-over-note { font-size: 16px; line-height: 25px; }
+}
+@media (min-width: 900px) {
+  .m-over-note { width: var(--p-wide); }
 }
 /* A name in the Overview lands on its job clear of the bar, as the first
    screen's links land on a project. */
