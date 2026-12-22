@@ -30,6 +30,7 @@ export default function Hero() {
         {SITE.name}
       </div>
       <div data-scene="hero" className="hero">
+        <div aria-hidden="true" className="hero-shade" />
         <div data-scene="hero-top" className="hero-top hero-text">
           <div className="hero-who">
             <dl className="hero-stats m-school">

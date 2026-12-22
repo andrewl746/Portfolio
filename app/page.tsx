@@ -1,14 +1,15 @@
 import Starfield from "@/components/Starfield";
 import LoadingLock from "@/components/LoadingLock";
 import Sky from "@/components/Sky";
+import DragLabel from "@/components/DragLabel";
 import TopBar from "@/components/TopBar";
 import EarthScene from "@/components/EarthScene";
 import Hero from "@/components/sections/Hero";
 import Overview from "@/components/sections/Overview";
-import About from "@/components/sections/About";
 import Projects from "@/components/sections/Projects";
 import Experience from "@/components/sections/Experience";
 import Awards from "@/components/sections/Awards";
+import About from "@/components/sections/About";
 import Contact from "@/components/sections/Contact";
 import Footer from "@/components/sections/Footer";
 import type { CSSProperties } from "react";
@@ -40,16 +41,17 @@ export default function Home() {
       <Starfield variant="still" />
       <LoadingLock />
       <Sky />
+      <DragLabel />
       <TopBar />
       <EarthScene />
       <main>
         <Hero />
         <div data-scene="page" className="page">
           <Overview />
-          <About />
           <Projects />
           <Experience />
           <Awards />
+          <About />
         </div>
         {/* The last screen: Contact in the sky, the finale's Earth under it,
             the caption and footer on the Earth's dark near side. A screen

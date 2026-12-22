@@ -150,8 +150,10 @@ html:not(.js) .typewriter-caret {
   /* `both` fill-mode + negative per-star delays (set inline) keep every star
      at its animated opacity from the first paint, so none snap from the
      default 1.0 to the keyframe start when their delay elapses. */
-  animation: twinkle 5s ease-in-out infinite both;
+  animation: twinkle 5s ease-in-out infinite both paused;
 }
+/* Only while the constellation is in the window (Constellation.tsx). */
+[data-near] .constellation-star { animation-play-state: running; }
 
 /* Constellation plot-in: stars fade up first, then the edges draw between
    them. Lines stay hidden (full dashoffset) until the parent svg gets
@@ -371,7 +373,7 @@ html:not(.js) .typewriter-caret {
   display: block;
   height: 100%;
   background: var(--ember);
-  transform: scaleX(var(--loaded, 0));
+  transform: scaleX(0); /* and as far as the loading has got (lib/earth/coast.ts) */
   transform-origin: left;
 }
 
@@ -613,8 +615,7 @@ html:not(.js) .typewriter-caret {
    the right. Under the limb, on the dark ocean at the left: the
    two sentences and the buttons. Nothing sits on the city lights, so nothing
    has to dim them; this soft shade in the corner is all there is. */
-.hero::after {
-  content: "";
+.hero-shade {
   position: absolute;
   left: 0;
   bottom: 0;
@@ -627,7 +628,6 @@ html:not(.js) .typewriter-caret {
     rgba(7, 8, 13, 0.6) 40%,
     rgba(7, 8, 13, 0) 100%
   );
-  opacity: var(--hero-fade, 1);
 }
 
 /* It sits on its bottom edge, a little over the name's capitals (--top-y). */
@@ -658,9 +658,9 @@ html:not(.js) .typewriter-caret {
   gap: 14px;
 }
 
-/* The text fades in as the name rises and out as it sets (--hero-fade).
+/* The text fades in as the name rises and out as it sets (lib/earth/coast.ts
+   sets the opacity, on each of the three things that fade).
    Faded out, it can't be clicked or tabbed to. */
-.hero-text { opacity: var(--hero-fade, 1); }
 .hero.gone .hero-text { visibility: hidden; }
 
 .hero-eyebrow {
@@ -724,7 +724,7 @@ html:not(.js) .typewriter-caret {
 
 /* Without WebGL the stand-in image has city lights where this text is, so it
    gets a full shade. */
-.coast[data-gl="off"] .hero::after {
+.coast[data-gl="off"] .hero-shade {
   width: 100%;
   height: 46%;
   background: linear-gradient(
@@ -749,7 +749,7 @@ html:not(.js) .typewriter-caret {
 }
 
 .js .coast:not([data-scene]) .hero-text,
-.js .coast:not([data-scene]) .hero::after {
+.js .coast:not([data-scene]) .hero-shade {
   opacity: 0;
   animation: scene-late-fade 0.4s ease-out 4s forwards;
 }
@@ -909,7 +909,7 @@ html:not(.js) .hero-pin {
    the limb get a shade behind them and sit clear of the bottom edge, where
    they would be read last. */
 @media (max-width: 1099px) {
-  .hero::after { display: none; }
+  .hero-shade { display: none; }
 
   .hero-top {
     flex-direction: column-reverse;
@@ -1425,7 +1425,6 @@ html:has(.coast[data-scene="wait"]):root body {
   overscroll-behavior: none;
 }
 html:has(.coast[data-scene="wait"]):root body { touch-action: none; }
-html:root .coast[data-scene="wait"] > .topbar { opacity: 0; visibility: hidden; }
 html:root .coast[data-scene="on"] > .topbar { animation: m-bar-in 0.3s cubic-bezier(0.23, 1, 0.32, 1) both; }
 @keyframes m-bar-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
@@ -1520,12 +1519,13 @@ html:root .m-star-line::after {
 }
 .m-testbed-stage { position: relative; }
 
+/* It stands on the page's own dark. The border is only there to keep it the
+   size a project's picture is. */
 .m-testbed-canvas {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 10;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: radial-gradient(110% 85% at 60% 36%, #17243c 0%, #090e16 62%);
+  border: 1px solid transparent;
   cursor: grab;
   touch-action: pan-y;
 }
@@ -1967,10 +1967,11 @@ html:root .m-bullets {
   color: var(--text-body);
 }
 
+/* A job's points, one under the other, parted by hairlines as the page's
+   other lists are. In one column their order shows by itself. */
 html:root .m-bullets > li {
-  position: relative;
   margin: 0;
-  padding: 13px 0 14px;
+  padding: 12px 0 13px;
   border-top: 1px solid var(--p-rule);
 }
 
@@ -1986,28 +1987,7 @@ html:root .m-bullets > li {
 
   html:root .m-job-body { margin: 10px 0 0 440px; }
   html:root .m-blurb { margin-top: 0; }
-  html:root .m-bullets {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
-  html:root .m-bullets > li:nth-child(odd) { padding-right: 28px; }
-  html:root .m-bullets > li:nth-child(even) { padding-left: 28px; }
-
-  html:root .m-bullets > li:nth-child(even)::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 16px;
-    bottom: 17px;
-    width: 1px;
-    background: var(--p-rule);
-  }
-  html:root .m-bullets > li:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-    padding-right: calc(50% + 28px);
-  }
-  html:root #experience .m-bullets > li:nth-child(-n+2) { border-top: 0; }
+  html:root #experience .m-bullets > li:first-child { border-top: 0; }
 }
 
 html:root #awards .reveal:has(> ul) { display: none; }
@@ -2206,8 +2186,6 @@ html:root .project.m-testbed > .m-demo { margin-bottom: -4px; }
 html:root #experience .m-job { padding-bottom: 40px; }
 html:root #experience .m-bullets > li:last-child { padding-bottom: 0; }
 @media (min-width: 1100px) {
-  html:root #experience .m-bullets > li:nth-last-child(2):nth-child(odd) { padding-bottom: 0; }
-  html:root #experience .m-bullets > li:last-child:nth-child(even)::before { bottom: 3px; }
   html:root:root #experience .m-blurb { margin-bottom: 2px; }
 }
 html:root .m-awards li:first-child { padding-top: 11px; }
@@ -2343,9 +2321,11 @@ html:root .topbar-resume { text-transform: none; letter-spacing: 0; font-size: 1
 html:root .m-testbed-stage[data-shot="failed"],
 html:root .m-testbed-stage[data-shot="failed"] + .m-demo { display: none; }
 
-/* The same without scripts, where nothing can start it. */
+/* The same without scripts, where nothing can start it, or play a project's
+   recording. */
 html:not(.js) .m-testbed-stage,
-html:not(.js) .m-demo { display: none; }
+html:not(.js) .m-demo,
+html:not(.js) .m-live-stop { display: none; }
 
 /* While the page loads it looks the same wherever it opens: dark, with the
    stars and the loading line once the wait runs long. Opened partway down,
@@ -2358,35 +2338,70 @@ html.js:root .coast:not([data-scene]) :is(.page, .end) {
   visibility: hidden;
   animation: m-late-show 0.4s ease-out 4s forwards;
 }
-html.js:root .coast[data-scene="wait"] :is(.page, .end) {
-  opacity: 0;
-  visibility: hidden;
-}
 html.js:root .coast[data-scene="on"] :is(.page, .end) { transition: opacity 0.45s ease-out; }
 
-/* A job's points are written to be read in order, which two columns side by
-   side don't show by themselves, so each point carries its number in a narrow
-   column of its own, set like the dates. */
-html:root:root #experience .m-bullets > li {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  align-items: baseline;
+/* Everything the opening brings in is drawn once before it plays, too faint
+   to see: the bar, the first screen's words and name, and the sections under
+   it. By the time they come in the browser has drawn their kind before, and
+   doesn't stop to work out how (rehearse, lib/earth/stage.ts). */
+html:root .coast[data-scene="wait"] > .topbar,
+html.js:root .coast[data-scene="wait"] :is(.page, .end) { opacity: 0.004; }
+html:root .coast[data-scene="wait"] > .topbar {
+  /* What it gets once the page moves. */
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 }
-html:root:root #experience .m-pt-n {
-  font-family: var(--m-mono);
-  font-size: 13px;
-  line-height: 24px;
-  letter-spacing: 0;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
+/* (The scene sets these two itself, so they need the last word.) */
+html:root .coast[data-scene="wait"] :is(.hero-text, .hero-shade) { opacity: 0.004 !important; }
+html:root .coast[data-scene="wait"] :is(.hero-text, .hero-name, .hero-name-front) { visibility: visible !important; }
+html:root .coast[data-scene="wait"] :is(.hero-name, .hero-name-front) { opacity: 0.004 !important; }
+/* A copy of what is hardest to draw, put up only for that. */
+.m-dry { position: fixed; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+
+/* As the Earth's edge lights up, its fade is the scene's own
+   (lib/earth/first-light.ts), and the loading line's words go while the line
+   itself carries on into it. */
+.coast[data-first="light"][data-scene="on"] .scene-earth { transition: none; }
+.coast[data-first="light"][data-scene="on"] .scene-loading-line { visibility: hidden; }
+
+/* On a window whose height isn't a whole number of screen pixels, half a row
+   at the very bottom is outside the Earth, and the name would show through it
+   on its way up from behind. */
+.coast::after {
+  content: "";
+  position: fixed;
+  inset: auto 0 -2px;
+  z-index: 4;
+  height: 4px;
+  background: #07080d;
+  pointer-events: none;
+}
+
+/* What a point is about stands beside it, so a reader can go down the left
+   edge alone. On a phone there is no room beside the text, so it goes over
+   it. */
+.m-pt-name { display: block; }
+@media (min-width: 640px) {
+  html:root:root #experience .m-bullets > li {
+    display: grid;
+    grid-template-columns: 124px minmax(0, 1fr);
+    column-gap: 24px;
+    align-items: baseline;
+  }
 }
 
 /* --- The Overview ---------------------------------------------------------------
-   The page in short: two groups set as Awards' are, a row for every job and
-   every project (components/sections/Overview.tsx). */
+   The page in short: the projects as small pictures, then a line for every
+   job (components/sections/Overview.tsx). Its two groups are set as Awards'
+   are. */
+.m-over { display: grid; gap: 40px; margin-top: 40px; }
+@media (min-width: 900px) {
+  .m-over { width: var(--p-wide); }
+}
 
-/* The note beside a name: a job's role, a project's credit. Set as the page's
-   other brass italic notes are, figures and all. */
+/* The note beside a name: a job's role, a project's credit, what one of a
+   job's points is about. Set as the page's other brass italic notes are,
+   figures and all. */
 .m-tag {
   font-family: var(--m-serif);
   font-optical-sizing: auto;
@@ -2402,14 +2417,8 @@ html:root:root:root #overview .m-tag .m-num.m-key {
   letter-spacing: inherit;
   color: inherit;
 }
-.m-over .m-award-event {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 14px;
-}
-/* A row's one line is read for its figures, so they stand out as they do in
-   a job's points. */
+/* A line there is read for its figures, so they stand out as they do in a
+   job's points. */
 html:root:root:root #overview .m-award-result .m-num.m-key {
   font-family: inherit;
   font-size: 1em;
@@ -2419,15 +2428,120 @@ html:root:root:root #overview .m-award-result .m-num.m-key {
   font-variant-numeric: lining-nums;
   color: #fff;
 }
-html:root .m-over .m-award-result { text-wrap: pretty; }
-@media (max-width: 767px) {
-  /* On a phone every row has the same shape: the name, the note under it,
-     the dates, the line. */
-  html:root .m-over li { grid-template-columns: minmax(0, 1fr); }
-  .m-over .m-award-event .m-tag { flex-basis: 100%; margin-top: 2px; }
-  html:root .m-over .m-award-year { grid-column: 1; grid-row: 2; margin-top: 3px; }
-  html:root .m-over li:has(.m-award-year) .m-award-result { grid-row: 3; }
+
+/* The projects. On narrower screens each has a row, its words at the left and
+   its picture at the right, so the pictures make one column down the page. */
+.m-tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto 1fr;
+  align-items: start;
+  column-gap: 22px;
+  padding: 18px 0;
 }
+.m-tile + .m-tile { border-top: 1px solid var(--p-rule); }
+.m-tile:first-child { padding-top: 14px; }
+.m-tile-pic {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  width: 122px;
+  margin: 6px 5px 5px 0;
+}
+.m-tile-name {
+  grid-column: 1;
+  justify-self: start;
+  font-family: var(--m-serif);
+  font-optical-sizing: auto;
+  font-size: 21px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+.m-tile-tag { grid-column: 1; margin-top: 2px; text-wrap: balance; }
+#overview .m-tile-line { grid-column: 1; grid-row: 3; margin-top: 6px; }
+
+/* The picture lines up with the words, and its brackets stand outside it. */
+.m-tile-frame { margin: -5px; padding: 5px; }
+.m-tile-frame::before,
+.m-tile-frame::after { --len: 9px; --w: 1.25px; }
+.m-tile-in { position: relative; display: block; overflow: hidden; }
+/* Its hairline goes over the recording as well as the picture. */
+.m-tile-in > .shot { border-color: transparent; }
+.m-tile-in::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  pointer-events: none;
+}
+.m-tile-in > video {
+  position: absolute;
+  inset: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.m-tile-in[data-playing] > video { opacity: 1; }
+
+@media (min-width: 560px) and (max-width: 1179px) {
+  .m-tile { grid-template-columns: 208px minmax(0, 1fr); column-gap: 32px; }
+  .m-tile-pic { grid-column: 1; width: 208px; margin: 5px; }
+  .m-tile-name, .m-tile-tag { grid-column: 2; }
+  #overview .m-tile-line { grid-column: 2; margin-top: 8px; }
+}
+
+/* On wide screens all five stand side by side. */
+@media (min-width: 1180px) {
+  .m-strip {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    column-gap: 32px;
+    margin-top: 18px;
+  }
+  .m-tile { display: flex; flex-direction: column; padding: 0; }
+  .m-tile + .m-tile { border-top: 0; }
+  .m-tile:first-child { padding-top: 0; }
+  .m-tile-pic { width: 100%; margin: 0; }
+  .m-tile-name { margin-top: 18px; }
+  #overview .m-tile-line { margin-top: 8px; }
+}
+
+/* The brackets close in on the five one after another, each sooner after the
+   last, so it reads as one sweep along the row. */
+.m-tile:nth-child(2) { --wave: 0.09s; }
+.m-tile:nth-child(3) { --wave: 0.165s; }
+.m-tile:nth-child(4) { --wave: 0.225s; }
+.m-tile:nth-child(5) { --wave: 0.27s; }
+.m-tile-frame.viewfinder[data-lock="on"]::before { animation-delay: var(--wave, 0s); }
+.m-tile-frame.viewfinder[data-lock="on"]::after { animation-delay: calc(0.3s + var(--wave, 0s)); }
+
+/* The jobs, each on one line: who, what came of it, when. On a phone each has
+   the same shape: the name, the role under it, the dates, the line. */
+.m-jobs { margin-top: 2px; }
+.m-jobs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 20px;
+  padding: 14px 0;
+}
+.m-jobs li + li { border-top: 1px solid var(--p-rule); }
+.m-jobs li:first-child { padding-top: 11px; }
+.m-jobs .m-award-event { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; }
+@media (max-width: 767px) {
+  .m-jobs li { grid-template-columns: minmax(0, 1fr); }
+  .m-jobs .m-tag { flex-basis: 100%; margin-top: 2px; }
+  #overview .m-award-year { grid-column: 1; grid-row: 2; margin-top: 3px; }
+  #overview .m-jobs .m-award-result { grid-row: 3; }
+}
+@media (min-width: 1100px) {
+  .m-jobs li { grid-template-columns: 25rem minmax(0, 1fr) auto; column-gap: 32px; padding: 12px 0; }
+  #overview .m-jobs .m-award-result { grid-column: 2; grid-row: 1; margin-top: 0; }
+  #overview .m-award-year { grid-column: 3; }
+}
+
 /* Under the rows: where the rest is. A whole sentence, so it is set in the
    reading serif like the line under LynxSat's demo (.m-demo-note). Mono is
    kept for one-line facts. A rule as wide as both groups parts it from the
@@ -2481,3 +2595,149 @@ html:root:root:root #experience .m-bullets { color: var(--text-body); }
     border-top: 1px solid var(--p-rule);
   }
 }
+
+/* --- A project's picture ---------------------------------------------------------
+   It opens the app, and where there is a recording of it, that plays in the
+   picture's place while it is on screen (components/LivePicture.tsx). */
+.m-live, .m-live-link { position: relative; display: block; }
+.m-live-video {
+  position: absolute;
+  inset: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+.m-live[data-playing] .m-live-video { opacity: 1; }
+
+/* Where a click goes, said at the picture's foot. */
+.m-live-open {
+  position: absolute;
+  left: 1px;
+  bottom: 1px;
+  padding: 8px 13px;
+  background: rgb(7 8 13 / 0.92);
+  font-family: var(--m-mono);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-primary);
+  opacity: 0;
+  translate: 0 4px;
+  transition: opacity 0.16s ease, translate 0.2s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.m-live-link:focus-visible .m-live-open { opacity: 1; translate: 0 0; }
+
+/* Whose map it is, as small as such lines are on the maps themselves. */
+.m-live-credit {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  padding: 2px 6px;
+  background: rgb(7 8 13 / 0.72);
+  font: 9.5px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #8f96ac;
+}
+@media (max-width: 767px) {
+  .m-live-credit { font-size: 7px; }
+}
+
+/* The button that stops the recording, clear of a credit. */
+.m-live-stop {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background: rgb(7 8 13 / 0.78);
+  color: #a5adc4;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.m-live[data-credit] .m-live-stop { bottom: 25px; }
+.m-live-stop svg { fill: currentColor; }
+.m-live-stop::after { content: ""; position: absolute; inset: -9px; }
+
+/* Every picture that can be clicked answers the mouse the same way: its
+   brackets close in on it and brighten. */
+.viewfinder::before { transition: scale 0.25s cubic-bezier(0.23, 1, 0.32, 1); }
+@media (hover: hover) and (pointer: fine) {
+  html:root:root .m-tile:has(a:hover) .m-tile-frame::before { scale: 0.97 0.95; --corner: #c9a86a; }
+  html:root:root .project-shot:has(.m-live-link:hover)::before { scale: 0.988 0.982; --corner: #c9a86a; }
+  html:root:root .m-tile:has(.m-tile-pic:hover) .m-tile-name { color: var(--ember); text-decoration-color: var(--ember); }
+  .m-live-link:hover .m-live-open { opacity: 1; translate: 0 0; }
+  .m-live-stop:hover { color: var(--text-primary); border-color: rgb(255 255 255 / 0.4); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .viewfinder::before, .m-tile-in > video, .m-live-video, .m-live-open { transition: none; }
+}
+
+/* On a phone a project's picture comes right under its name. */
+@media (max-width: 767px) {
+  html:root .project { display: flex; flex-direction: column; }
+  html:root .project > div:first-child { display: contents; }
+  html:root .project .m-proj-name { order: 1; }
+  html:root .project .m-meta { order: 2; }
+  html:root .project > .project-shot { order: 3; margin-top: 16px; }
+  html:root .project > .m-demo { order: 4; }
+  html:root .project .m-prose { order: 5; }
+  html:root .project.m-testbed .m-lead { margin-top: 22px; }
+  html:root .project .m-techline { order: 6; }
+  html:root .project .project-links { order: 7; }
+}
+
+/* --- The label on a link that is being dragged -----------------------------------
+   Framed as the page's pictures are (components/DragLabel.tsx). The space at
+   its top left is the pointer's: it is held by that corner, so the arrow never
+   covers the words. */
+.m-drag {
+  position: fixed;
+  left: -800px;
+  top: 0;
+  width: max-content;
+  padding: 19px 6px 6px 17px;
+  pointer-events: none;
+}
+.m-drag > div {
+  position: relative;
+  max-width: 264px;
+  padding: 9px 16px 10px 14px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  background: #0c0e16;
+}
+.m-drag > div::before {
+  --len: 10px;
+  --w: 1.5px;
+  content: "";
+  position: absolute;
+  inset: -5px;
+  background:
+    linear-gradient(var(--brass), var(--brass)) top left / var(--len) var(--w),
+    linear-gradient(var(--brass), var(--brass)) top left / var(--w) var(--len),
+    linear-gradient(var(--brass), var(--brass)) top right / var(--len) var(--w),
+    linear-gradient(var(--brass), var(--brass)) top right / var(--w) var(--len),
+    linear-gradient(var(--brass), var(--brass)) bottom left / var(--len) var(--w),
+    linear-gradient(var(--brass), var(--brass)) bottom left / var(--w) var(--len),
+    linear-gradient(var(--brass), var(--brass)) bottom right / var(--len) var(--w),
+    linear-gradient(var(--brass), var(--brass)) bottom right / var(--w) var(--len);
+  background-repeat: no-repeat;
+}
+.m-drag b, .m-drag span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-drag b {
+  font-family: var(--m-serif);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 22px;
+  color: var(--text-primary);
+}
+.m-drag span {
+  margin-top: 1px;
+  font-family: var(--m-mono);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-body);
+}
+.m-drag span[hidden] { display: none; }

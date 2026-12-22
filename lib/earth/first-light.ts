@@ -1,0 +1,150 @@
+// The opening, "first light". What the loading line does once the page is
+// ready: it runs out to both edges of the window and bends down into the
+// Earth's limb, the Sun sets along it, and the camera, still gliding in over
+// the coast, slows to a stop on the first screen's own view as the city
+// lights come up. The name rises through it, as it always has.
+//
+// Everything here ends exactly on the first screen as it stands, so nothing
+// the first screen was laid out for changes.
+import type { Dawn } from "./renderer";
+import { RE, add, clamp01, cross, dot, easeInOut, len, mix, scale, slerp, smoothstep, unit, type Vec3 } from "./math";
+
+/** The clock the name and the text run on starts this long after the opening does, s. */
+export const LEAD_IN = 0.4;
+/** The camera has come to rest, and the Sun is where the first screen has it, by here, s. */
+export const LANDED = 2.7;
+/** How far back along its way the camera starts, in degrees round the Earth. */
+const BACK = 15;
+/** Where along the limb the Sun sets, degrees round from the middle of the view. */
+const SUNSET_AT = 15;
+/** How far under the horizon the Sun is there as the Earth comes in, and how far it drops, degrees. */
+const SUN_FROM = -0.4;
+const SUN_TO = 9;
+
+const DEG = Math.PI / 180;
+
+/** Turns a vector about an axis (a unit vector) by an angle in radians. */
+function turn(v: Vec3, axis: Vec3, by: number): Vec3 {
+  const c = Math.cos(by);
+  const s = Math.sin(by);
+  return add(add(scale(v, c), cross(axis, v), s), axis, dot(axis, v) * (1 - c));
+}
+
+/** The camera's own directions on the ground under it: up, the way it faces, and to its right. */
+function ground(C: Vec3, fwd: Vec3) {
+  const up = unit(C);
+  const ahead = unit(add(fwd, up, -dot(fwd, up)));
+  return { up, ahead, right: cross(ahead, up) };
+}
+
+/** The same view from further round the Earth: `ahead` and `aside` are how
+ *  far, in radians. The Earth's edge stays where it is on screen, whatever
+ *  they are; only the land under it moves. */
+export function roundTheEarth(C: Vec3, fwd: Vec3, ahead: number, aside: number): { C: Vec3; fwd: Vec3 } {
+  if (!ahead && !aside) return { C, fwd };
+  const g = ground(C, fwd);
+  const a = cross(g.up, g.ahead);
+  const b = cross(g.up, g.right);
+  return {
+    C: turn(turn(C, a, ahead), b, aside),
+    fwd: turn(turn(fwd, a, ahead), b, aside),
+  };
+}
+
+const slow = (x: number) => 1 - Math.pow(1 - clamp01(x), 3.2);
+
+/** How far the camera still has to come, radians (0 once it has landed). */
+export const stillToCome = (since: number) => (since >= LANDED ? 0 : -BACK * DEG * (1 - slow((since - 0.25) / (LANDED - 0.25))));
+
+/** How much of the Earth is there, 0 to 1. It is whole before the name starts
+ *  up behind it; what comes up after that is its light (dawn). */
+export const earthIn = (since: number) => smoothstep(0.24, 0.4, since);
+
+/** Where the Sun is while the opening plays: going down on the limb a little
+ *  right of the middle, then away along it to where the first screen has it,
+ *  leaving the last of the dusk at the right edge. */
+export function settingSun(C: Vec3, fwd: Vec3, since: number, rest: Vec3): { sun: Vec3; dawn: Dawn } {
+  const g = ground(C, fwd);
+  const way = add(scale(g.ahead, Math.cos(SUNSET_AT * DEG)), g.right, Math.sin(SUNSET_AT * DEG));
+  const horizon = Math.acos(RE / len(C));
+  const fall = clamp01((since - 0.3) / 1.25);
+  const under = mix(SUN_FROM, SUN_TO, fall * fall) * DEG;
+  const at = horizon + Math.PI / 2 + under;
+  const low = add(scale(g.up, Math.cos(at)), way, Math.sin(at));
+  const sun = slerp(low, rest, easeInOut(clamp01((since - 0.55) / (LANDED - 0.55))));
+  // The highest it stands over any part of the limb.
+  const zenith = Math.acos(Math.min(1, Math.max(-1, dot(unit(sun), g.up))));
+  const high = horizon + Math.PI / 2 - zenith;
+  return {
+    sun,
+    dawn: {
+      ink: smoothstep(0.26, 0.85, since),
+      wake: mix(1.1, -0.35, clamp01((since - 0.5) / 1.35)),
+      bloom: smoothstep(0.3, 0.6, since) * (1 - smoothstep(0.75, 1.7, since)),
+      high,
+    },
+  };
+}
+
+export type FirstLight = {
+  W: number;
+  since: number;
+  /** The loading line as it stood: its height on screen, and half its length (0 if it never showed). */
+  from: { y: number; half: number };
+  /** The top of the limb. */
+  apexY: number;
+  /** How far the limb has dropped below its top, dx px to either side. */
+  drop: (dx: number) => number;
+};
+
+const EMBER: Vec3 = [224, 69, 95];
+const LIT: Vec3 = [255, 224, 200];
+
+/** The line itself, from where it stood to where the Earth's edge is. */
+export function drawFirstLight(c: CanvasRenderingContext2D, { W, since, from, apexY, drop }: FirstLight) {
+  const gone = 1 - smoothstep(0.62, 1.15, since);
+  if (gone <= 0) return;
+  // It runs out first, and comes down and bends as it does.
+  const run = 1 - Math.pow(1 - clamp01(since / 0.55), 3);
+  const bend = easeInOut(clamp01(since / 0.62));
+  const half = mix(from.half, W / 2 + 90, run);
+  const y0 = mix(from.y, apexY, bend);
+  const born = from.half > 0 ? 1 : smoothstep(0, 0.14, since);
+  const heat = smoothstep(0.02, 0.42, since);
+  const rgb = [0, 1, 2].map((i) => Math.round(mix(EMBER[i], LIT[i], heat))).join(",");
+  const path = new Path2D();
+  const N = 56;
+  for (let i = -N; i <= N; i++) {
+    const dx = (i / N) * half;
+    const x = W / 2 + dx;
+    const y = y0 + drop(Math.abs(dx)) * bend;
+    if (i === -N) path.moveTo(x, y);
+    else path.lineTo(x, y);
+  }
+  // Brightest in the middle, thinning out to nothing at its ends.
+  const shade = (a: number) => {
+    const g = c.createLinearGradient(W / 2 - half, 0, W / 2 + half, 0);
+    const edge = mix(1, 0, smoothstep(0, 0.3, since));
+    g.addColorStop(0, `rgba(${rgb},${(a * edge).toFixed(3)})`);
+    g.addColorStop(0.32, `rgba(${rgb},${(a * mix(1, 0.8, heat)).toFixed(3)})`);
+    g.addColorStop(0.5, `rgba(${rgb},${a.toFixed(3)})`);
+    g.addColorStop(0.68, `rgba(${rgb},${(a * mix(1, 0.8, heat)).toFixed(3)})`);
+    g.addColorStop(1, `rgba(${rgb},${(a * edge).toFixed(3)})`);
+    return g;
+  };
+  c.save();
+  c.lineCap = "round";
+  c.lineJoin = "round";
+  c.globalCompositeOperation = "lighter";
+  const a = born * gone;
+  for (const [width, alpha] of [[22, 0.035], [11, 0.07], [5, 0.14]] as const) {
+    c.lineWidth = width;
+    c.strokeStyle = shade(alpha * a * heat);
+    c.stroke(path);
+  }
+  c.globalCompositeOperation = "source-over";
+  c.lineWidth = mix(1, 1.6, heat);
+  c.strokeStyle = shade(a);
+  c.stroke(path);
+  c.restore();
+}

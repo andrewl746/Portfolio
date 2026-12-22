@@ -3,10 +3,11 @@ import { figures, slug } from "@/lib/text";
 import Constellation from "@/components/Constellation";
 
 // Each job: its dates, name and role on the left, and beside them the job in
-// one line (its result), what the place is and the points, laid out as a ledger (.m-job in globals.css). A
-// job still held is marked (m-now) and opens with a filled dot. The points are
-// numbered, since they're written to be read in order. Each job carries an id
-// from its name, where its row in the Overview links to.
+// one line (its result), what the place is and the points, laid out as a
+// ledger (.m-job in globals.css). A job still held is marked (m-now) and opens
+// with a filled dot. The points stand one under the other, each with what it
+// is about beside it, so the left edge alone says what the job was. Each job
+// carries an id from its name, where its row in the Overview links to.
 export default function Experience() {
   return (
     <section id="experience" className="section">
@@ -53,24 +54,22 @@ export default function Experience() {
                   )}
                   {e.bullets && e.bullets.length > 0 && (
                     <ol className="mt-3 space-y-2 text-sm leading-relaxed text-body m-bullets">
-                      {e.bullets.map((b, i) => (
-                        <li key={typeof b === "string" ? b : b.before + b.name + b.after}>
-                          <span className="m-pt-n" aria-hidden="true">
-                            {i + 1}
-                          </span>
+                      {e.bullets.map(({ about, text }) => (
+                        <li key={about}>
+                          <span className="m-pt-name m-tag">{about}</span>
                           <span className="m-pt-text">
-                            {typeof b === "string" ? (
-                              figures(b)
+                            {typeof text === "string" ? (
+                              figures(text)
                             ) : (
                               <>
-                                {figures(b.before)}
+                                {figures(text.before)}
                                 <a
-                                  href={b.href}
+                                  href={text.href}
                                   className="m-ul text-primary underline decoration-ember/60 underline-offset-4 transition-colors hover:text-ember"
                                 >
-                                  {b.name}
+                                  {text.name}
                                 </a>
-                                {figures(b.after)}
+                                {figures(text.after)}
                               </>
                             )}
                           </span>

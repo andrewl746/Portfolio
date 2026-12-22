@@ -12,6 +12,8 @@
 // (app/page.tsx and the section components).
 import { createContactPass } from "./contact";
 import { clamp01, easeInOut, easeOut, ecef, mix, smoothstep, DEG } from "./math";
+import { LANDED, earthIn, roundTheEarth, settingSun, stillToCome, type FirstLight } from "./first-light";
+import { reword } from "@/lib/reword";
 import { createEarthRenderer } from "./renderer";
 import { createStage, type Moment, type Shot } from "./stage";
 import { aim, blend, finalePose, glowHeight, limbDrop, type Pose } from "./view";
@@ -165,6 +167,8 @@ export function startCoast({
   // Without WebGL2 the finale image stands in for the live Earth, and the
   // first screen is laid out for it (globals.css).
   if (!renderer.ok) root.dataset.gl = "off";
+  // Whether the opening is drawn (first-light.ts), or the Earth only fades in.
+  const opens = renderer.ok && !reduced;
 
   // --- The first screen ---------------------------------------------------------------
   // It has to hold the bar, the line above the name, the name, and under the
@@ -251,6 +255,54 @@ export function startCoast({
     return Math.min(H * 0.9, Math.max(H * FLOOR, tallest ? 64 + tallest + 0.1 * H : 0));
   }
 
+  // --- The globe answers the pointer --------------------------------------------------
+  // On a laptop the Earth turns a little as the pointer moves over the first
+  // screen, so it reads as the live thing it is. The turn is about the Earth's
+  // own centre: its edge, and the name standing on it, stay where they are.
+  // It follows on a spring, and it is gone by the time the name has set.
+  const mouse = window.matchMedia("(hover: hover) and (pointer: fine)").matches && !reduced;
+  const TURN_SIDE = 1.7 * DEG;
+  const TURN_AHEAD = 1.1 * DEG;
+  const want = { x: 0, y: 0 };
+  const look = { x: 0, y: 0, vx: 0, vy: 0, at: 0 };
+  const onPointer = (e: PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    want.x = (e.clientX / window.innerWidth) * 2 - 1;
+    want.y = (e.clientY / window.innerHeight) * 2 - 1;
+  };
+  if (mouse) window.addEventListener("pointermove", onPointer, { passive: true });
+  function follow(now: number, much: number) {
+    const dt = Math.min(0.034, Math.max(0, (now - look.at) / 1000));
+    look.at = now;
+    const W = 4.2; // how quickly the spring answers, per second
+    for (const k of ["x", "y"] as const) {
+      const vk = k === "x" ? "vx" : "vy";
+      const to = want[k] * much;
+      look[vk] += ((to - look[k]) * W * W - 2 * W * look[vk]) * dt;
+      look[k] += look[vk] * dt;
+      if (Math.abs(to - look[k]) < 0.0015 && Math.abs(look[vk]) < 0.003) {
+        look[k] = to;
+        look[vk] = 0;
+      }
+    }
+  }
+  // The loading line as the opening found it, and the limb's shape for the
+  // window: where the line has to get to.
+  let lineFrom: FirstLight["from"] = { y: 0, half: 0 };
+  let limb: { key: string; at: number[]; step: number } | null = null;
+  function limbShape(W: number, H: number, hero: Pose) {
+    const key = `${W}|${H}|${hero.f}`;
+    if (limb?.key !== key) {
+      const step = (W / 2 + 90) / 40;
+      limb = { key, step, at: Array.from({ length: 42 }, (_, i) => limbDrop(hero, i * step)) };
+    }
+    const { at, step } = limb;
+    return (dx: number) => {
+      const i = Math.min(40, Math.floor(dx / step));
+      return mix(at[i], at[i + 1], dx / step - i);
+    };
+  }
+
   // What pose() worked out that place() needs.
   let v = { pinLen: 1, heroY: 0, apexY: 0, size: 0, gap: 0, glow: 0, under: 0, depth: 0, bandY: null as number | null };
 
@@ -300,11 +352,29 @@ export function startCoast({
       0.012 * size +
       Math.max(...LAST_OUT.map(([out, high]) => high * size + Math.min(limbDrop(cam, out * half), H - apexY)));
     v = { pinLen, heroY: hero.apex[1], apexY, size, gap, glow, under, depth, bandY };
+    // The Sun moves from dusk to the finale's pre-dawn.
+    const sun = ecef(18, mix(143, 80, p));
+    const opening = m.fresh && m.since < LANDED;
+    if (mouse) follow(m.now, m.since > LANDED ? 1 - smoothstep(0, 0.7, y / pinLen) : 0);
+    const turned = roundTheEarth(
+      cam.C,
+      cam.fwd,
+      (opening ? stillToCome(m.since) : 0) - look.y * TURN_AHEAD,
+      look.x * TURN_SIDE,
+    );
+    const setting = opening ? settingSun(turned.C, turned.fwd, m.since, sun) : null;
     return {
       ...cam,
+      ...turned,
       apex: [W / 2, apexY],
-      // The Sun moves from dusk to the finale's pre-dawn.
-      sun: ecef(18, mix(143, 80, p)),
+      sun: setting?.sun ?? sun,
+      dawn: setting?.dawn,
+      rest: { C: cam.C, fwd: cam.fwd, sun },
+      earthIn: opening ? earthIn(m.since) : 1,
+      light:
+        opening && y < 4
+          ? { W, since: m.since, from: lineFrom, apexY, drop: limbShape(W, H, hero) }
+          : null,
       plate: smoothstep(0.9, 1, endT),
       plateShift: sink,
       shells: smoothstep(0.12, 0.7, y / pinLen) * (1 - smoothstep(0.3, 0.75, endT)),
@@ -314,6 +384,7 @@ export function startCoast({
 
   // Styles are written only when they change, and straight onto the element
   // that moves, so a scroll frame doesn't restyle the page.
+  const fading = heroEl.querySelectorAll<HTMLElement>(".hero-text, .hero-shade");
   const wrote = new Map<string, string>();
   const write = (key: string, value: string, apply: (value: string) => void) => {
     if (wrote.get(key) === value) return;
@@ -366,7 +437,9 @@ export function startCoast({
     );
     // The text fades in as the name rises, and out as it sets.
     const fade = (1 - smoothstep(0.06, 0.36, t)) * smoothstep(0.5, 1.7, time);
-    write("fade", fade.toFixed(3), (value) => heroEl!.style.setProperty("--hero-fade", value));
+    write("fade", fade.toFixed(3), (value) => {
+      for (const el of fading) el.style.opacity = value;
+    });
     // Faded out: not clickable, not in the tab order.
     write("out", fade < 0.02 ? "1" : "", (value) => heroEl!.classList.toggle("gone", value === "1"));
   }
@@ -381,10 +454,36 @@ export function startCoast({
   // and hide the bar, and inert keeps clicks, keyboard focus and screen
   // readers off it.
   root.inert = true;
+  // The first section under the first screen, drawn once while the loading
+  // line is up, too faint to see: a copy, since what waits to be scrolled to
+  // would think it had been. The first scroll then has nothing new for the
+  // browser to work out how to draw (rehearse, stage.ts).
+  const dry = document.createElement("div");
+  const first = page.querySelector("section");
+  if (first && opens) {
+    const copy = first.cloneNode(true) as HTMLElement;
+    for (const el of [copy, ...copy.querySelectorAll("[id], [data-shot], [data-lock]")]) {
+      el.removeAttribute("id");
+      el.removeAttribute("data-shot");
+      el.removeAttribute("data-lock");
+    }
+    dry.className = "page m-dry";
+    dry.setAttribute("aria-hidden", "true");
+    dry.append(copy);
+    root.append(dry);
+  }
   // The loading line: how much is here, counted up smoothly, and what is
   // still to come.
   const loadWhat = root.querySelector<HTMLElement>('[data-load="what"]');
   const loadPct = root.querySelector<HTMLElement>('[data-load="pct"]');
+  // Drawn straight onto the line. As a CSS variable on the element round the
+  // page it was handed down to everything in it, and every frame of the
+  // loading restyled the whole page.
+  const loadFill = root.querySelector<HTMLElement>(".scene-loading-line span");
+  const drawLoad = (part: number) => {
+    if (loadFill) loadFill.style.transform = `scaleX(${part.toFixed(3)})`;
+    if (loadPct) reword(loadPct, Math.round(part * 100) + "%");
+  };
   let loadPart = 0;
   let loadShown = 0;
   let loadRaf = 0;
@@ -393,8 +492,7 @@ export function startCoast({
     // Quicker at the end: the line is on its way out by then.
     const step = loadPart >= 1 ? 0.35 : 0.14;
     loadShown = reduced || loadPart - loadShown < 0.004 ? loadPart : loadShown + (loadPart - loadShown) * step;
-    root.style.setProperty("--loaded", loadShown.toFixed(3));
-    if (loadPct) loadPct.textContent = Math.round(loadShown * 100) + "%";
+    drawLoad(loadShown);
     if (loadShown < loadPart) loadRaf = requestAnimationFrame(showLoad);
   };
   // A load that has taken more than a moment shows the loading line.
@@ -406,7 +504,12 @@ export function startCoast({
   // wait for it.
   const holdFor = () => {
     const now = performance.now();
-    return now < LINE_AFTER + 100 ? 0 : Math.max(LINE_AFTER + LINE_LEAST - now, 450);
+    if (now < LINE_AFTER + 100) return 0;
+    // Where the opening is drawn the line doesn't go, it becomes the Earth's
+    // edge (first-light.ts), so it only has to have been seen to reach its
+    // end.
+    if (opens) return Math.max(LINE_AFTER + 500 - now, 220);
+    return Math.max(LINE_AFTER + LINE_LEAST - now, 450);
   };
   // The project screenshots keep themselves out of sight until they have
   // arrived (components/ProjectShot.tsx), and say where they have got to in
@@ -436,7 +539,15 @@ export function startCoast({
       if (!loadRaf) loadRaf = requestAnimationFrame(showLoad);
     },
     holdFor,
-    onBegin: () => {
+    onBegin: (fresh) => {
+      dry.remove();
+      const line = root.querySelector<HTMLElement>(".scene-loading-line")?.getBoundingClientRect();
+      const seen = document.documentElement.classList.contains("m-due");
+      lineFrom = {
+        y: line ? line.top + line.height / 2 : window.innerHeight / 2,
+        half: line && seen ? (line.width / 2) * Math.max(0.2, loadShown) : 0,
+      };
+      if (fresh) root.dataset.first = "light";
       root.dataset.scene = "on";
       root.inert = false;
     },
@@ -481,6 +592,8 @@ export function startCoast({
 
   return () => {
     stopped = true;
+    dry.remove();
+    window.removeEventListener("pointermove", onPointer);
     shotWatch.disconnect();
     pageWatch.disconnect();
     heroWatch.disconnect();
@@ -490,15 +603,17 @@ export function startCoast({
     pass?.destroy();
     renderer.dispose();
     delete root.dataset.scene;
+    delete root.dataset.first;
     root.inert = false;
     delete root.dataset.gl;
-    root.style.removeProperty("--loaded");
+    if (loadFill) loadFill.style.transform = "";
     cancelAnimationFrame(loadRaf);
     window.clearTimeout(slow);
     delete root.dataset.slow;
     name.style.fontSize = name.style.transform = name.style.visibility = "";
     if (front) front.style.fontSize = front.style.transform = front.style.visibility = front.style.opacity = front.style.clipPath = "";
-    for (const prop of ["--top-y", "--band-y", "--hero-fade"]) heroEl.style.removeProperty(prop);
+    for (const prop of ["--top-y", "--band-y"]) heroEl.style.removeProperty(prop);
+    for (const el of fading) el.style.opacity = "";
     heroEl.classList.remove("gone");
     plate.style.transform = plate.style.opacity = "";
   };

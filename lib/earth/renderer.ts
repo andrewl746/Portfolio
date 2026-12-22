@@ -11,9 +11,13 @@
 // camera spends its time, and from the global map elsewhere. The maps are
 // made by scripts/make-earth-maps.py.
 import type { Vec3 } from "./math";
-import type { Camera } from "./view";
+import { skyline, type Camera } from "./view";
 
 const MAPS = "/earth/";
+
+/** The air's light has thinned to nothing by here, km up: less than a tenth of
+ *  the faintest step a screen can show. */
+const SKY_TOP = 300;
 
 const VERT = `#version 300 es
 in vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
@@ -27,6 +31,12 @@ uniform vec2 uCenter;
 uniform vec4 uRegion;            // west edge, north edge, width, height, in degrees
 uniform sampler2D uNightG, uNightR, uBase, uDay;
 uniform float uHasRegion, uHasGlobal, uFade;
+// The opening (first-light.ts). uInk: how far the light has come up on an
+// Earth that is already there. uWake: how far down from the limb the cities
+// have come on, 1.1 none to -1 all of them. uSet: how strongly the setting Sun
+// blooms on the limb, and how high it stands there, in radians.
+uniform float uInk, uWake;
+uniform vec2 uSet;
 out vec4 o;
 const float PI = 3.141592653589793, RE = 6371.0, GAIN = 2.2;
 const vec3 BLUE = vec3(0.1144, 0.3763, 1.0);
@@ -35,6 +45,13 @@ const vec3 AIRGLOW = vec3(0.3050, 1.0, 0.4020);
 vec3 lin(vec3 c){ return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 vec3 srgb(vec3 c){ c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 float max3(vec3 c){ return max(c.r, max(c.g, c.b)); }
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// The same, run together smoothly from one square to the next.
+float soft(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 void main(){
   vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
   vec3 d = normalize(uFwd + ((px.x - uCenter.x) / uF) * uRight - ((px.y - uCenter.y) / uF) * uUp);
@@ -59,6 +76,19 @@ void main(){
          + (exp(-abs(ht) / 7.0) * 0.10 + exp(-abs(ht) / 40.0) * 0.035) * BLUE
          + exp(-pow((ht - 95.0) / 5.5, 2.0)) * 0.018 * AIRGLOW;
     if (ht < 0.0) glow *= exp(ht / 45.0);
+    if (uSet.x > 0.0) {
+      // 0 where the Sun goes down, less to either side. Under the limb it is
+      // taken at the limb above, or the glow has an edge inside the Earth.
+      float low = min(0.0, asin(clamp(cosz, -1.0, 1.0)) + min(ht, 0.0) / tc - uSet.y);
+      float near = exp(low / 0.0045), wide = exp(low / 0.022);
+      float up = ht > 0.0 ? 1.0 : 0.0;
+      float thin = up > 0.5 ? exp(-h / 34.0) : exp(ht / 30.0);
+      float tall = up > 0.5 ? exp(-h / 150.0) : exp(ht / 90.0);
+      glow += uSet.x * (thin * near * vec3(1.0, 0.74, 0.46) * 1.9
+                      + thin * wide * vec3(1.0, 0.36, 0.12) * 0.85
+                      + tall * near * vec3(1.0, 0.40, 0.16) * 0.20
+                      + tall * wide * vec3(1.0, 0.24, 0.10) * 0.055);
+    }
   }
   vec3 As = srgb(glow);
   float aA = clamp(max3(As), 0.0, 1.0);
@@ -87,6 +117,15 @@ void main(){
     vec3 L1 = mix(texture(uNightG, uvG, 1.5).rgb, texture(uNightR, uvR, 1.5).rgb, inR);
     vec3 L2 = mix(texture(uNightG, uvG, 3.5).rgb, texture(uNightR, uvR, 3.5).rgb, inR);
     float mu = dot(n, uSun);
+    if (uWake > -0.9) {
+      // From the limb toward the camera, a city at a time.
+      float far = acos(clamp(dot(n, normalize(uC)), -1.0, 1.0)) / acos(RE / length(uC));
+      float own = soft(vec2(lon, lat) * 57.29578 * 3.0) * 0.17;
+      float past = far - uWake - own;
+      float lit = smoothstep(0.0, 0.09, past);
+      float flare = 1.0 + 1.5 * exp(-pow((past - 0.10) / 0.10, 2.0));
+      L0 *= lit * flare; L1 *= lit * flare; L2 *= lit * flare;
+    }
     vec3 lights = (L0 * 1.3 + L1 * 0.5 + L2 * 0.3) * vec3(1.08, 1.02, 0.94) / GAIN * ext * uHasGlobal * (1.0 - smoothstep(-0.12, 0.02, mu));
 
     vec3 s = texture(uBase, uvG).rgb * (0.35 + 0.65 * ext);
@@ -103,15 +142,19 @@ void main(){
     col = mix(As, s, cover);
     alpha = mix(aA, 1.0, cover);
   }
-  o = vec4(col, alpha) * uFade;
+  o = vec4(col * uInk, alpha * mix(uInk, 1.0, cover)) * uFade;
 }`;
 
 const UNIFORMS = [
   "uRes", "uC", "uFwd", "uRight", "uUp", "uSun", "uF", "uCenter", "uRegion",
   "uNightG", "uNightR", "uBase", "uDay", "uHasRegion", "uHasGlobal", "uFade",
+  "uInk", "uWake", "uSet",
 ] as const;
 type UniformName = (typeof UNIFORMS)[number];
 type MapName = "uBase" | "uNightG" | "uNightR" | "uDay";
+
+/** The opening's three dials (uInk, uWake and uSet above). */
+export type Dawn = { ink: number; wake: number; bloom: number; high: number };
 
 export type EarthRenderer = {
   /** False when the browser has no WebGL2: the page falls back to the finale image. */
@@ -123,7 +166,7 @@ export type EarthRenderer = {
   /** Match the drawing buffer to the canvas's CSS size at `scale` device px per CSS px. */
   resize(scale: number): void;
   /** sun: unit vector to the Sun. fade: 0 to 1. */
-  render(cam: Camera, sun: Vec3, fade?: number): void;
+  render(cam: Camera, sun: Vec3, fade?: number, dawn?: Dawn): void;
   /** Called when a map has arrived (or the context came back), so a redraw is due. */
   onchange: (() => void) | null;
   dispose(): void;
@@ -284,7 +327,7 @@ export function createEarthRenderer(canvas: HTMLCanvasElement): EarthRenderer {
     if (alive) gl!.viewport(0, 0, w, h);
   }
 
-  function render(cam: Camera, sun: Vec3, fade = 1) {
+  function render(cam: Camera, sun: Vec3, fade = 1, dawn?: Dawn) {
     if (!alive) return;
     const g = gl!;
     // Device px per CSS px, from the buffer itself, so the picture is right
@@ -301,9 +344,21 @@ export function createEarthRenderer(canvas: HTMLCanvasElement): EarthRenderer {
     g.uniform1f(U.uHasRegion, has.uNightR);
     g.uniform1f(U.uHasGlobal, has.uNightG);
     g.uniform1f(U.uFade, fade);
+    g.uniform1f(U.uInk, dawn?.ink ?? 1);
+    g.uniform1f(U.uWake, dawn?.wake ?? -1);
+    g.uniform2f(U.uSet, dawn?.bloom ?? 0, dawn?.high ?? 0);
     g.clearColor(0, 0, 0, 0);
     g.clear(g.COLOR_BUFFER_BIT);
-    if (fade > 0.003) g.drawArrays(g.TRIANGLES, 0, 3);
+    if (fade <= 0.003) return;
+    // Over the air there is nothing to draw, and while the page is read that
+    // is most of the window: only the strip from there down is worked out. The
+    // setting Sun's bloom reaches higher, so the opening has it all.
+    const top = dawn?.bloom || cam.roll ? 0 : Math.max(0, Math.floor(skyline(cam, SKY_TOP) * k) - 2);
+    if (top >= canvas.height) return;
+    g.enable(g.SCISSOR_TEST);
+    g.scissor(0, 0, canvas.width, canvas.height - top);
+    g.drawArrays(g.TRIANGLES, 0, 3);
+    g.disable(g.SCISSOR_TEST);
   }
 
   function dispose() {

@@ -10,6 +10,7 @@
 // it once a frame with the frame's camera and where the ember satellite is
 // (stage.ts), so everything here is placed with the Earth's own projection.
 import { MU } from "@/lib/earth-scene";
+import { thousands } from "@/lib/thousands";
 import { DEG, RE, dot, ecef, len, smoothstep, unit, type Vec3 } from "./math";
 import { BRASS, EMBER, orbitPoint, rgba, type Rgb, type Ring } from "./satellites";
 import { see, type Camera, type Seen } from "./view";
@@ -377,7 +378,7 @@ export function createContactPass({
 
     // "In contact" and how far: on the name's line beyond it, else above it,
     // else below it. If none of those is clear the link itself says it.
-    const report = `In contact, ${Math.round(range).toLocaleString("en-US")} km away`;
+    const report = `In contact, ${thousands(Math.round(range))} km away`;
     c.font = `12px ${mono()}`;
     const reportW = c.measureText(report).width;
     const out = spot.align === "right" ? -1 : 1;

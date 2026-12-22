@@ -33,35 +33,14 @@ type Spot = [x: number, y: number, r: number];
  * `box` is the box of the title's letters, and nothing inside `skip` counts
  * as following the title.
  */
-function seat(fig: SVGSVGElement, title: HTMLElement, box: DOMRect, section: HTMLElement, skip: string | null): number {
-  const cs = getComputedStyle(title);
-  const words = title.textContent ?? "";
-  const k = 2; // canvas px per CSS px
-  const cv = document.createElement("canvas");
-  cv.width = Math.ceil(box.width * k) + 4;
-  cv.height = Math.ceil(box.height * k) + 4;
-  const c = cv.getContext("2d", { willReadFrequently: true });
-  if (!c) return 0;
-  c.scale(k, k);
-  c.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-  if ("letterSpacing" in c && cs.letterSpacing !== "normal") c.letterSpacing = cs.letterSpacing;
-  const ascent = c.measureText(words).fontBoundingBoxAscent;
-  c.fillText(words, 0, ascent);
-  const ink = c.getImageData(0, 0, cv.width, cv.height).data;
-  // The top of the letters' ink in each column, on the page.
-  const top = new Float64Array(cv.width).fill(Infinity);
-  for (let x = 0; x < cv.width; x++) {
-    for (let y = 0; y < cv.height; y++) {
-      if (ink[(y * cv.width + x) * 4 + 3] > 40) {
-        top[x] = box.top + y / k;
-        break;
-      }
-    }
-  }
-  const inkTop = (x: number) => {
-    const i = Math.round((x - box.left) * k);
-    return i >= 0 && i < top.length ? top[i] : Infinity;
-  };
+function seat(
+  c: CanvasRenderingContext2D,
+  fig: SVGSVGElement,
+  title: HTMLElement,
+  box: DOMRect,
+  section: HTMLElement,
+  skip: string | null,
+): number {
   // The figure's own ink: each star with its size, and its lines every 2 px.
   const pts: Spot[] = [];
   let starsY = 0;
@@ -81,10 +60,50 @@ function seat(fig: SVGSVGElement, title: HTMLElement, box: DOMRect, section: HTM
     const n = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 2));
     for (let i = 0; i <= n; i++) pts.push([x1 + ((x2 - x1) * i) / n, y1 + ((y2 - y1) * i) / n, 1]);
   }
+  const cs = getComputedStyle(title);
+  const words = title.textContent ?? "";
+  const k = 2; // canvas px per CSS px
+  const cv = c.canvas;
+  // (Which also wipes it and puts its settings back.)
+  cv.width = Math.ceil(box.width * k) + 4;
+  cv.height = Math.ceil(box.height * k) + 4;
+  c.scale(k, k);
+  c.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  if ("letterSpacing" in c && cs.letterSpacing !== "normal") c.letterSpacing = cs.letterSpacing;
+  const ascent = c.measureText(words).fontBoundingBoxAscent;
+  c.fillText(words, 0, ascent);
+  // One number a pixel, with how solid the ink is in its top byte.
+  const ink = new Uint32Array(c.getImageData(0, 0, cv.width, cv.height).data.buffer);
+  const wide = cv.width;
+  const solid = (i: number) => ink[i] >>> 24 > 40;
+  // The row the letters start on: the first with any ink.
+  let first = 0;
+  while (first < ink.length && !solid(first)) first++;
+  const row = Math.floor(first / wide);
+  // The top of the ink in each column the figure comes near, on the page.
+  const column = (x: number) => Math.round((x - box.left) * k);
+  let near = Infinity;
+  let far = -Infinity;
+  for (const [x, , r] of pts) {
+    near = Math.min(near, column(x - r - CLEAR_OF_LETTERS));
+    far = Math.max(far, column(x + r + CLEAR_OF_LETTERS));
+  }
+  const top = new Float64Array(wide).fill(Infinity);
+  for (let x = Math.max(0, near); x <= Math.min(wide - 1, far); x++) {
+    for (let i = row * wide + x; i < ink.length; i += wide) {
+      if (solid(i)) {
+        top[x] = box.top + Math.floor(i / wide) / k;
+        break;
+      }
+    }
+  }
+  const inkTop = (x: number) => {
+    const i = column(x);
+    return i >= 0 && i < top.length ? top[i] : Infinity;
+  };
   // Level: the middle of its stars to the middle of the title's capitals,
   // down or up.
-  let capTop = Infinity;
-  for (const v of top) capTop = Math.min(capTop, v);
+  const capTop = first < ink.length ? box.top + row / k : Infinity;
   const capMid = (capTop + box.top + ascent) / 2;
   const want = stars ? capMid - starsY / stars : 0;
   // The letters: how far it may go down before any of it comes within reach
@@ -130,31 +149,46 @@ function seat(fig: SVGSVGElement, title: HTMLElement, box: DOMRect, section: HTM
  * Stands every section's constellation by its title: at the title's right
  * end with its foot on the bottom of the title's letters (--title-foot, from
  * the top of the section), then moved up from there by --fig-lift, as seat()
- * works out. Both are left on the section, where the styles place the figure
- * and its button by them. Measured from the title's own letters, so another
- * typeface or a title on two lines still lines up.
+ * works out. Both are left on the figure and on its button, which the styles
+ * place by them (on the section, everything in it would be restyled with
+ * them). Measured from the title's own letters, so another typeface or a
+ * title on two lines still lines up.
+ *
+ * All six are measured, then all are moved: each time a page that has just
+ * been changed is measured, the browser lays it out again first.
  */
 export function seatFigures(): void {
   // Between these widths About's text runs on under its figure. There its
   // grid starts below the figure (--about-clear, from the bottom of the
   // title), so the grid follows the figure and doesn't hold it up.
   const aboutFlows = window.matchMedia("(min-width: 768px) and (max-width: 1179px)").matches;
-  for (const fig of document.querySelectorAll<SVGSVGElement>("svg.section-constellation")) {
+  const seats = [...document.querySelectorAll<SVGSVGElement>("svg.section-constellation")].flatMap((fig) => {
     const section = fig.parentElement;
     const title = section?.querySelector<HTMLElement>(":scope > .section-title");
-    if (!section || !title) continue;
+    if (!section || !title) return [];
     const range = document.createRange();
     range.selectNodeContents(title);
     const box = range.getBoundingClientRect();
-    section.style.setProperty("--title-foot", `${Math.round(box.bottom - section.getBoundingClientRect().top)}px`);
-    // Measured with its foot on the title's line.
-    section.style.setProperty("--fig-lift", "0px");
-    const flows = aboutFlows && section.classList.contains("m-about");
-    section.style.setProperty("--fig-lift", `${seat(fig, title, box, section, flows ? ".m-about-grid" : null)}px`);
-    if (flows) {
-      const under = fig.getBoundingClientRect().bottom;
-      section.style.setProperty("--about-clear", `${Math.round(under + CLEAR_UNDER - title.getBoundingClientRect().bottom)}px`);
-    }
+    const button = section.querySelector<HTMLElement>(":scope > .m-star");
+    const foot = Math.round(box.bottom - section.getBoundingClientRect().top);
+    return [{ fig, button, section, title, box, foot, flows: aboutFlows && section.classList.contains("m-about") }];
+  });
+  const place = ({ fig, button }: (typeof seats)[number], name: string, px: number) => {
+    for (const el of [fig, button]) el?.style.setProperty(name, `${px}px`);
+  };
+  // Measured with their feet on their titles' lines.
+  for (const s of seats) {
+    place(s, "--title-foot", s.foot);
+    place(s, "--fig-lift", 0);
+  }
+  const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  if (!c) return;
+  const lifts = seats.map((s) => seat(c, s.fig, s.title, s.box, s.section, s.flows ? ".m-about-grid" : null));
+  seats.forEach((s, i) => place(s, "--fig-lift", lifts[i]));
+  for (const { fig, section, title, flows } of seats) {
+    if (!flows) continue;
+    const under = fig.getBoundingClientRect().bottom;
+    section.style.setProperty("--about-clear", `${Math.round(under + CLEAR_UNDER - title.getBoundingClientRect().bottom)}px`);
   }
 }
 
@@ -188,9 +222,14 @@ export function keepSeated(): () => void {
     for (const section of sections) boxes.set(section, boxOf(section));
   };
   seatNow();
-  document.fonts?.ready.then(() => {
-    if (!stopped) seatNow();
-  });
+  // And again once the typefaces are in, unless they were already. (Asked
+  // after the first seating: it is what lays the titles out, and so has the
+  // browser fetch their face if nothing had yet.)
+  if (document.fonts && document.fonts.status !== "loaded") {
+    document.fonts.ready.then(() => {
+      if (!stopped) seatNow();
+    });
+  }
   // A resize that leaves the width alone moves no title. A phone sends one
   // every time its address bar slides away or back as the page scrolls, and a
   // seating pass reads enough of the page to be felt there, so those are let

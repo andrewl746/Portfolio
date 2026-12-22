@@ -1,3 +1,16 @@
+// A project's picture, on its card.
+export type Picture = {
+  // In public/projects/, made with scripts/process-project-image.mjs.
+  src: string;
+  alt: string;
+  // A short silent recording of the app, played in the picture's place while
+  // the card is in view. It starts and ends on the picture.
+  recording?: string;
+  // Whose map is in it, shown in its bottom right corner, or `true` when the
+  // picture has the credit there already.
+  credit?: string | true;
+};
+
 export type Project = {
   name: string;
   context: string;
@@ -22,8 +35,11 @@ export type Project = {
   // An award the project won, shown in the subheading after the context and
   // kept on one line.
   award?: string;
-  // Card screenshot in public/projects/, made with scripts/process-project-image.mjs.
-  image?: { src: string; alt: string };
+  image?: Picture;
+  // Its small picture in the Overview, a closer cut of it, at the two sizes a
+  // browser picks from: `src` and -480.webp or -800.webp. One that moves has
+  // an .mp4 beside each, played while the mouse is on it.
+  small: { src: string; moves: boolean };
   // Turns a phrase in the description into a link, such as a claim into the
   // evidence behind it. `text` must appear in the description exactly once
   // (the build fails otherwise); `hint` tells screen readers where it goes.
@@ -104,6 +120,7 @@ export const LYNXSAT: Project = {
     "An onboard camera and a Raspberry Pi 5 run an AI vision model that keeps the cube pointed at a scale model of the rocket stage that Japan’s ADRAS-J spacecraft inspected in 2024. Similar to the neural network, the vision model is processed entirely on the cube, with nothing sent to a computer.",
   ],
   tech: ["C++", "Python", "PyTorch", "Stable-Baselines3", "YOLO", "NCNN"],
+  small: { src: "/projects/small/lynxsat", moves: true },
 };
 
 export const FLAGSHIP: Project = {
@@ -129,9 +146,11 @@ export const FLAGSHIP: Project = {
   video: "https://youtu.be/p6-T-qkoOXo",
   github: "https://github.com/andrewl746/Nebulosity",
   image: {
-    src: "/projects/nebulosity-map-v5.webp",
-    alt: "Nebulosity's map of VS Code's editor folder, with editor.main.ts selected, the files it imports highlighted, and its AI-written summary beside it",
+    src: "/projects/nebulosity-map-v6.webp",
+    alt: "Nebulosity’s map of how the folders in VS Code’s source depend on each other",
+    recording: "/projects/nebulosity-map-v6.mp4",
   },
+  small: { src: "/projects/small/nebulosity", moves: true },
 };
 
 export const PROJECTS: Project[] = [
@@ -156,9 +175,12 @@ export const PROJECTS: Project[] = [
     video: "https://www.youtube.com/watch?v=5FbpRLP47Xo",
     github: "https://github.com/andrewl746/pyronac",
     image: {
-      src: "/projects/pyronac-bases.webp",
-      alt: "Pyronac's fire base planner on the night globe, with 25 numbered base sites across Canada over the July 2023 fire hotspots",
+      src: "/projects/pyronac-globe.webp",
+      alt: "Pyronac’s globe with a year’s fires glowing across Canada",
+      recording: "/projects/pyronac-globe.mp4",
+      credit: "NASA Black Marble via GIBS | OpenFreeMap © OpenMapTiles, data from OpenStreetMap",
     },
+    small: { src: "/projects/small/pyronac", moves: true },
   },
   {
     name: "Suplex",
@@ -180,9 +202,12 @@ export const PROJECTS: Project[] = [
     github: "https://github.com/andrewl746/suplex",
     devpost: "https://devpost.com/software/suplex",
     image: {
-      src: "/projects/suplex.webp",
-      alt: "Suplex showing a fourplex design in 3D on a Toronto lot, next to which of the four designs fit",
+      src: "/projects/suplex-lot.webp",
+      alt: "Suplex showing one of the City’s multiplex designs on a Toronto lot in 3D",
+      recording: "/projects/suplex-lot.mp4",
+      credit: true,
     },
+    small: { src: "/projects/small/suplex", moves: true },
   },
   {
     name: "OlympIQ",
@@ -199,6 +224,7 @@ export const PROJECTS: Project[] = [
       src: "/projects/olympiq-schedule-v10.webp",
       alt: "OlympIQ's schedule page, showing each competitor's assigned events and flagged time conflicts that need review",
     },
+    small: { src: "/projects/small/olympiq", moves: false },
   },
 ];
 
@@ -248,6 +274,10 @@ export const AWARDS: { group: string; awards: Award[] }[] = [
 // A sentence with one name in it linked, as in HERO_LINES.
 export type LinkedText = { before: string; name: string; href: string; after: string };
 
+// One of a job's points: what it is about, in a word or two that stand beside
+// it, and the point itself.
+export type Point = { about: string; text: string | LinkedText };
+
 export type ExperienceEntry = {
   org: string;
   role: string;
@@ -256,7 +286,7 @@ export type ExperienceEntry = {
   // Overview.
   line: string;
   blurb?: string;
-  bullets?: (string | LinkedText)[];
+  bullets?: Point[];
   link?: string;
 };
 
@@ -271,10 +301,22 @@ export const EXPERIENCE: ExperienceEntry[] = [
       "Performance marketing agency that runs Meta ad campaigns for direct-to-consumer brands.",
     link: "https://instantscaling.com/",
     bullets: [
-      "Built a prediction feature for a performance marketing company’s analytics tool. It shows media buyers how much of each ad’s sales will likely be refunded within 60 days, weeks before the real figure is in.",
-      "Reduced prediction error by 30% compared to expecting every ad to refund at the same rate, and found 59% of the worst ads versus 17% by chance. Tested on 300+ past ads using only the data known at the time.",
-      "Made the machine learning model that predicts refunds from early warning signs learn up to 5.9× faster with identical results.",
-      "Made the main page load 40× faster by using results calculated overnight instead of recomputing them on every visit.",
+      {
+        about: "Prediction",
+        text: "Built a prediction feature for a performance marketing company’s analytics tool. It shows media buyers how much of each ad’s sales will likely be refunded within 60 days, weeks before the real figure is in.",
+      },
+      {
+        about: "Accuracy",
+        text: "Reduced prediction error by 30% compared to expecting every ad to refund at the same rate, and found 59% of the worst ads versus 17% by chance. Tested on 300+ past ads using only the data known at the time.",
+      },
+      {
+        about: "Training speed",
+        text: "Made the machine learning model that predicts refunds from early warning signs learn up to 5.9× faster with identical results.",
+      },
+      {
+        about: "Page speed",
+        text: "Made the main page load 40× faster by using results calculated overnight instead of recomputing them on every visit.",
+      },
     ],
   },
   {
@@ -285,8 +327,14 @@ export const EXPERIENCE: ExperienceEntry[] = [
     blurb:
       "The University of Waterloo’s satellite design team, building a 3U CubeSat to be the first satellite launched by Waterloo students. Now competing for the Canadian Space Agency’s CUBICS program.",
     bullets: [
-      "Developing the Mission Control Centre, the ground station web app operators use to send commands to the CubeSat and monitor the telemetry it sends back.",
-      "Designing and building the operator dashboard, combining satellite status, command history, telemetry, and the satellite’s latest image into one unified interface.",
+      {
+        about: "Mission control",
+        text: "Developing the Mission Control Centre, the ground station web app operators use to send commands to the CubeSat and monitor the telemetry it sends back.",
+      },
+      {
+        about: "Dashboard",
+        text: "Designing and building the operator dashboard, combining satellite status, command history, telemetry, and the satellite’s latest image into one unified interface.",
+      },
     ],
     link: "https://www.uworbital.org/",
   },
@@ -299,10 +347,22 @@ export const EXPERIENCE: ExperienceEntry[] = [
       "Equity research firm backed by private capital, investing in the trends reshaping the world.",
     link: "https://www.marbleinvestments.ca/",
     bullets: [
-      "Built a news pipeline for the firm’s stock research platform that pulls news and SEC filings for 194 stocks every 10 minutes and merges them into one feed.",
-      "Filtered out noise like ads and opinion pieces, reaching 93% precision on 74 hand-checked articles.",
-      "Added an LLM classifier (Claude, structured outputs) that raised the precision to 97%, then cut its API cost in half with prompt caching.",
-      "Prototyped another classifier that sorts industry news into 23 investment themes, with 88% of 89 articles on topic.",
+      {
+        about: "Pipeline",
+        text: "Built a news pipeline for the firm’s stock research platform that pulls news and SEC filings for 194 stocks every 10 minutes and merges them into one feed.",
+      },
+      {
+        about: "Noise filter",
+        text: "Filtered out noise like ads and opinion pieces, reaching 93% precision on 74 hand-checked articles.",
+      },
+      {
+        about: "LLM classifier",
+        text: "Added an LLM classifier (Claude, structured outputs) that raised the precision to 97%, then cut its API cost in half with prompt caching.",
+      },
+      {
+        about: "Themes",
+        text: "Prototyped another classifier that sorts industry news into 23 investment themes, with 88% of 89 articles on topic.",
+      },
     ],
   },
   {
@@ -313,13 +373,22 @@ export const EXPERIENCE: ExperienceEntry[] = [
     blurb:
       "Victoria Park Collegiate Institute, Toronto. A 60+ member team that competes in science events at Western University and the University of Guelph.",
     bullets: [
-      "Led a team of 6 trainers. All 4 junior teams I coached placed 1st at Western University’s Science Olympics.",
-      "Created the first structured training program and recruited experienced competitors as trainers.",
       {
-        before: "Then developed ",
-        name: "OlympIQ",
-        href: "#olympiq",
-        after: ", which is set to run scheduling and signups for the 2027 season.",
+        about: "Coaching",
+        text: "Led a team of 6 trainers. All 4 junior teams I coached placed 1st at Western University’s Science Olympics.",
+      },
+      {
+        about: "Training",
+        text: "Created the first structured training program and recruited experienced competitors as trainers.",
+      },
+      {
+        about: "Scheduling",
+        text: {
+          before: "Then developed ",
+          name: "OlympIQ",
+          href: "#olympiq",
+          after: ", which is set to run scheduling and signups for the 2027 season.",
+        },
       },
     ],
     link: "https://vpciscienceolympics.wixsite.com/vpci-science-olympic",
@@ -332,8 +401,14 @@ export const EXPERIENCE: ExperienceEntry[] = [
     blurb:
       "Nonprofit coding organization providing free courses and tools to over 2,200 members worldwide.",
     bullets: [
-      "Designed and taught a 5-week introductory C++ course to 11 university students covering syntax, data types, pointers, and functions.",
-      "Guided every student to build a working library management system with arrays and custom functions as their final project.",
+      {
+        about: "Course",
+        text: "Designed and taught a 5-week introductory C++ course to 11 university students covering syntax, data types, pointers, and functions.",
+      },
+      {
+        about: "Final project",
+        text: "Guided every student to build a working library management system with arrays and custom functions as their final project.",
+      },
     ],
     link: "https://www.kurius.ca/",
   },

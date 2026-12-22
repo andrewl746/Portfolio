@@ -6,11 +6,17 @@ import type { ReactNode } from "react";
 const FIGURE =
   /(?<![A-Za-z\d.])(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:k\+|×|x|%|\+|U\b|st\b|nd\b|rd\b|th\b)?(?:\/\d+)?(?![A-Za-z\d])/g;
 
+// What follows a figure that says how big something was, how long it took or
+// what it was tested against, and not how well it went.
+const ASIDE =
+  /^ (?:days|minutes|stocks|past ads|hand-checked|investment themes|articles|university students|member|competitors|by chance|without it|times more hotspots than MODIS)\b/;
+
 /**
  * A sentence with its results picked out for a skimming reader's eye
  * (.m-key in globals.css): a rate, a multiple, a rank, a count of ten or
- * more, a measured time. Not a year, a name ("3U"), a saying ("24/7") or a
- * small count ("6 trainers").
+ * more, a measured time. Not a year, a name ("3U"), a saying ("24/7"), a
+ * small count ("6 trainers") or a figure that is only an aside ("tested on
+ * 300+ past ads").
  */
 export function figures(text: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -23,6 +29,7 @@ export function figures(text: string): ReactNode[] {
     const result =
       !year &&
       !/U$|\//.test(figure) &&
+      !ASIDE.test(after) &&
       (/[%×+,.]|(?:st|nd|rd|th)$/.test(figure) ||
         figure.length >= 2 ||
         /^\s+(?:times|seconds?|ms|minutes?)\b/.test(after));

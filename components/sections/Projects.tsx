@@ -3,9 +3,13 @@ import { FLAGSHIP, LYNXSAT, PROJECTS, SITE, type Project } from "@/lib/content";
 import { formatDownloads, nebulosityDownloads } from "@/lib/downloads";
 import { columnBreak, figures } from "@/lib/text";
 import Constellation from "@/components/Constellation";
+import LivePicture from "@/components/LivePicture";
 import LynxSat from "@/components/LynxSat";
 import ProjectShot from "@/components/ProjectShot";
 import ViewfinderLock from "@/components/animations/ViewfinderLock";
+
+/** Where a link goes, in short: "nebulosity.ca". */
+const host = (url: string) => new URL(url).hostname.replace(/^www\./, "");
 
 // A stretch of a description, with the project's linked phrase (if it has
 // one, and it is in this stretch) as a link, and its results picked out.
@@ -46,7 +50,7 @@ function Words({ p }: { p: Project }) {
   // Something you can see working first (live site, demo video, then a hackathon demo),
   // the code last.
   const links: { href: string; label: string }[] = [];
-  if (p.live) links.push({ href: p.live, label: new URL(p.live).hostname.replace(/^www\./, "") });
+  if (p.live) links.push({ href: p.live, label: host(p.live) });
   if (p.video) links.push({ href: p.video, label: "Demo video" });
   if (p.devpost) links.push({ href: p.devpost, label: "Devpost" });
   if (p.github) links.push({ href: p.github, label: "GitHub" });
@@ -151,7 +155,11 @@ function Row({ p, id, current = false }: { p: Project; id?: string; current?: bo
       <Words p={p} />
       {p.image && (
         <ViewfinderLock className="project-shot mt-5 max-w-2xl p-2">
-          <ProjectShot src={p.image.src} alt={p.image.alt} />
+          {p.live ? (
+            <LivePicture picture={p.image} href={p.live} host={host(p.live)} name={p.name} />
+          ) : (
+            <ProjectShot src={p.image.src} alt={p.image.alt} />
+          )}
         </ViewfinderLock>
       )}
     </div>

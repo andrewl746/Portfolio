@@ -3,7 +3,7 @@ import { ABOUT, SITE } from "@/lib/content";
 import Constellation from "@/components/Constellation";
 import ViewfinderLock from "@/components/animations/ViewfinderLock";
 
-// The first section after the name: the portrait, a headline and three short
+// The last section before Contact: the portrait, a headline and three short
 // paragraphs, and three fun facts in a column of their own on wide screens
 // (under the text on narrower ones).
 export default function About() {
@@ -21,8 +21,7 @@ export default function About() {
             alt={portrait.alt}
             sizes="248px"
             quality={90}
-            // It is one short scroll under the first screen, so it is
-            // fetched with the page.
+            // Fetched with the page, as every picture on it is.
             loading="eager"
           />
         </ViewfinderLock>

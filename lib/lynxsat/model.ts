@@ -75,6 +75,24 @@ async function loadParts(): Promise<Part[]> {
   });
 }
 
+/** Several parts as one. */
+function joined(parts: Part[]) {
+  if (parts.length === 1) return parts[0];
+  const count = (of: "position" | "normal" | "index") => parts.reduce((sum, part) => sum + part[of].length, 0);
+  const position = new Float32Array(count("position"));
+  const normal = new Float32Array(count("normal"));
+  const index = position.length / 3 > 65535 ? new Uint32Array(count("index")) : new Uint16Array(count("index"));
+  let v = 0;
+  let i = 0;
+  for (const part of parts) {
+    position.set(part.position, v);
+    normal.set(part.normal, v);
+    for (const corner of part.index) index[i++] = corner + v / 3;
+    v += part.position.length;
+  }
+  return { position, normal, index };
+}
+
 /**
  * Makes the model, a part at a time: `rest` pauses between two parts, so the
  * page stays free while it is made. `keep` is told of everything that will
@@ -104,9 +122,11 @@ export async function buildModel(rest: () => Promise<void>, keep: <T extends Hel
   const floorAlpha = keep(
     canvasTexture(512, (g, s) => {
       const grd = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-      grd.addColorStop(0, "#ffffff");
-      grd.addColorStop(0.55, "#5a5a5a");
-      grd.addColorStop(1, "#000000");
+      // It levels off at both ends, so no edge shows where it stops.
+      for (let i = 0; i <= 16; i++) {
+        const lit = Math.round(255 * (1 - (i / 16) ** 2) ** 2);
+        grd.addColorStop(i / 16, `rgb(${lit}, ${lit}, ${lit})`);
+      }
       g.fillStyle = grd;
       g.fillRect(0, 0, s, s);
     }, false),
@@ -164,7 +184,10 @@ export async function buildModel(rest: () => Promise<void>, keep: <T extends Hel
     ),
   );
 
-  const M = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial(o);
+  // How much of the room's reflections (testbed.ts) the model takes: little,
+  // since it stands in the dark of the page with a lamp of its own.
+  const ROOM = 0.42;
+  const M = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ envMapIntensity: ROOM, ...o });
   const MAT = {
     darkMetal: M({ color: 0x2c2e33, metalness: 0.8, roughness: 0.36 }),
     silver: M({ color: 0xc9ced6, metalness: 0.95, roughness: 0.28 }),
@@ -173,29 +196,33 @@ export async function buildModel(rest: () => Promise<void>, keep: <T extends Hel
     paf: M({ color: 0x3b3f47, metalness: 0.7, roughness: 0.42, side: THREE.DoubleSide }),
     nozzle: M({ color: 0x57463c, metalness: 0.9, roughness: 0.36, side: THREE.DoubleSide }),
     thread: new THREE.MeshBasicMaterial({ color: 0xcfd6e2, transparent: true, opacity: 0.5 }),
-    solar: M({ map: cellTex, roughness: 0.3, metalness: 0.15, envMapIntensity: 0.4 }),
-    board: M({ color: 0x1d1f23, roughness: 0.9, envMapIntensity: 0.4 }),
+    solar: M({ map: cellTex, roughness: 0.3, metalness: 0.15, envMapIntensity: ROOM * 0.4 }),
+    board: M({ color: 0x1d1f23, roughness: 0.9, envMapIntensity: ROOM * 0.4 }),
   };
   // The colours LynxSat prints in (grey and black PLA, black PETG), its bought
-  // parts, and its clear windows and side panels, whose edges are drawn. The
-  // room's reflections that light this scene wash flat plastic out, so the
-  // solid parts take less of them and keep the shades they print in.
-  const P = (o: THREE.MeshStandardMaterialParameters) => M({ ...o, envMapIntensity: 0.4 });
-  const clear = (opacity: number) => new THREE.MeshStandardMaterial({ color: 0x0b1117, transparent: true, opacity, roughness: 0.05, depthWrite: false, side: THREE.DoubleSide });
+  // parts, and its clear windows, whose edges are drawn. The room's
+  // reflections wash flat plastic out, so the solid parts take less of them
+  // and keep the shades they print in. The base board is the palest thing in
+  // the picture, so its wood is set well down.
+  const P = (o: THREE.MeshStandardMaterialParameters) => M({ ...o, envMapIntensity: ROOM * 0.4 });
+  // Seen from both sides, so drawn twice, the far faces first. As two
+  // materials: three.js does the same with one, but by changing it over
+  // between the two on every frame, and working out its shader again each time.
+  const clear = (opacity: number) =>
+    [THREE.BackSide, THREE.FrontSide].map((side) => M({ color: 0x0b1117, transparent: true, opacity, roughness: 0.05, depthWrite: false, side }));
   const PRINT: Record<string, THREE.Material> = {
     grey: P({ color: 0x8e9296, roughness: 0.72 }),
     black: P({ color: 0x25262a, roughness: 0.58 }),
     petg: P({ color: 0x1b1c1f, roughness: 0.32 }),
-    wood: P({ color: 0xb08f69, roughness: 0.85 }),
+    wood: P({ color: 0x4d3d2b, roughness: 0.85 }),
     rubber: P({ color: 0x2b2b2b, roughness: 0.9 }),
     steel: P({ color: 0xc3c8ce, roughness: 0.36, metalness: 0.35 }),
     pcb: P({ color: 0x1f6f3a, roughness: 0.6 }),
     pcbblue: P({ color: 0x24408f, roughness: 0.6 }),
     bank: P({ color: 0x2d2f34, roughness: 0.5 }),
     motor: P({ color: 0x3b3d42, roughness: 0.45, metalness: 0.3 }),
-    pane: clear(0.14),
-    panel: clear(0.08),
   };
+  const CLEAR: Record<string, THREE.Material[]> = { pane: clear(0.14) };
   const edges = new THREE.LineBasicMaterial({ color: 0xc4d6e4, transparent: true, opacity: 0.5 });
   const mesh = (geom: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[]) => {
     for (const m of Array.isArray(mat) ? mat : [mat]) keep(m);
@@ -210,7 +237,9 @@ export async function buildModel(rest: () => Promise<void>, keep: <T extends Hel
   await rest();
 
   const scene = new THREE.Scene();
-  const floor = mesh(new THREE.CircleGeometry(150, 96), M({ color: 0x1a2537, roughness: 0.95, metalness: 0, transparent: true, alphaMap: floorAlpha, depthWrite: false, opacity: 0.55 }));
+  // Barely there, and small enough to have faded out before the picture's
+  // edge, however far the view is tilted.
+  const floor = mesh(new THREE.CircleGeometry(30, 96), M({ color: 0x15161c, roughness: 0.95, metalness: 0, transparent: true, alphaMap: floorAlpha, depthWrite: false, opacity: 0.5 }));
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
 
@@ -233,23 +262,34 @@ export async function buildModel(rest: () => Promise<void>, keep: <T extends Hel
   platform.add(flywheel);
   const into = { fixed: cadFrame(stand), platform: cadFrame(platform), wheel: cadFrame(flywheel) };
   const parts = await loading;
-  for (const [n, part] of parts.entries()) {
-    const look = PRINT[part.mat];
-    if (!look) throw new Error(`LynxSat's model has a part in ${part.mat}, a colour this page doesn't know.`);
+  // The parts that wear the same colour and move together are one shape, so a
+  // frame has a couple of dozen things to draw and not eighty. The clear ones
+  // stay apart: each is seen through the ones before it.
+  const alike = new Map<string, Part[]>();
+  for (const part of parts) {
+    if (!PRINT[part.mat] && !CLEAR[part.mat]) throw new Error(`LynxSat's model has a part in ${part.mat}, a colour this page doesn't know.`);
+    const key = CLEAR[part.mat] ? `clear ${alike.size}` : `${part.group} ${part.mat}`;
+    alike.set(key, [...(alike.get(key) ?? []), part]);
+  }
+  for (const [n, set] of [...alike.values()].entries()) {
+    const [{ mat, group }] = set;
     const geom = new THREE.BufferGeometry();
-    geom.setAttribute("position", new THREE.BufferAttribute(part.position, 3));
-    geom.setAttribute("normal", new THREE.BufferAttribute(part.normal, 3));
-    geom.setIndex(new THREE.BufferAttribute(part.index, 1));
-    const shape = mesh(geom, look);
-    if (look.transparent) {
+    const { position, normal, index } = joined(set);
+    geom.setAttribute("position", new THREE.BufferAttribute(position, 3));
+    geom.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+    geom.setIndex(new THREE.BufferAttribute(index, 1));
+    if (CLEAR[mat]) {
       // Clear, so drawn after the rest, and its edges after that.
-      shape.renderOrder = 2;
+      for (const side of CLEAR[mat]) {
+        const shape = mesh(geom, side);
+        shape.renderOrder = 2;
+        into[group].add(shape);
+      }
       const outline = new THREE.LineSegments(keep(new THREE.EdgesGeometry(geom, 25)), keep(edges));
       outline.renderOrder = 3;
-      shape.add(outline);
-    }
-    into[part.group].add(shape);
-    if (n % 8 === 7) await rest();
+      into[group].add(outline);
+    } else into[group].add(mesh(geom, PRINT[mat]));
+    if (n % 4 === 3) await rest();
   }
   // The solar wings: a black foam board each side, 145 by 84 mm, with the
   // print on both faces. Its inner edge sits in the fork of a printed mount,
@@ -257,7 +297,12 @@ export async function buildModel(rest: () => Promise<void>, keep: <T extends Hel
   const alongX = (geom: THREE.BufferGeometry) => geom.rotateZ(Math.PI / 2);
   for (const s of [1, -1]) {
     const put = (o: THREE.Mesh, x: number, y: number, z: number) => into.platform.add(at(o, s * x, s * y, z));
-    put(mesh(new THREE.BoxGeometry(W.t, W.len, W.h), [MAT.solar, MAT.solar, MAT.board, MAT.board, MAT.board, MAT.board]), 0, W.yin + W.len / 2, W.z);
+    // Its two faces in the print, its four edges in the board's black.
+    const wing = new THREE.BoxGeometry(W.t, W.len, W.h);
+    wing.clearGroups();
+    wing.addGroup(0, 12, 0);
+    wing.addGroup(12, 24, 1);
+    put(mesh(wing, [MAT.solar, MAT.board]), 0, W.yin + W.len / 2, W.z);
     put(mesh(alongX(cyl(2.75, 2.75, 3, 20)), PRINT.steel), -(W.arm + 1.5), W.pinY, W.pinZ);
     put(mesh(alongX(cyl(1.5, 1.5, 16, 12)), PRINT.steel), 8 - W.arm, W.pinY, W.pinZ);
     put(mesh(alongX(cyl(3.18, 3.18, 2.4, 6)), PRINT.steel), W.arm + 1.2, W.pinY, W.pinZ);
@@ -280,6 +325,7 @@ export async function buildModel(rest: () => Promise<void>, keep: <T extends Hel
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide,
+      forceSinglePass: true, // light adds up the same in any order
     }),
   );
   beam.rotation.z = Math.PI / 2;

@@ -31,7 +31,19 @@ const RETRY_AFTER = 1500;
  * for once more if that fails too. After that its description shows in its
  * place.
  */
-export default function ProjectShot({ src, alt }: { src: string; alt: string }) {
+export default function ProjectShot({
+  src,
+  alt,
+  srcSet,
+  sizes = SIZES,
+}: {
+  src: string;
+  alt: string;
+  /** Its copies, where they were made ahead of time. Otherwise next/image
+   *  makes them. */
+  srcSet?: string;
+  sizes?: string;
+}) {
   const ref = useRef<HTMLImageElement>(null);
   // 0: the resized copy. 1: the original file. 2: the original, once more.
   const [attempt, setAttempt] = useState(0);
@@ -96,7 +108,9 @@ export default function ProjectShot({ src, alt }: { src: string; alt: string }) 
     );
   }
 
-  const resized = getImageProps({ src, alt, width: 1280, height: 800, sizes: SIZES, quality: 90 }).props;
+  const resized = srcSet
+    ? { src, srcSet, sizes }
+    : getImageProps({ src, alt, width: 1280, height: 800, sizes, quality: 90 }).props;
   return (
     // A new element for each source, so nothing of a failed one is left on
     // it. `src` comes last: Safari starts fetching it the moment it is set,

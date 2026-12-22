@@ -48,7 +48,18 @@ export default function Constellation({ name }: { name: ConstellationName }) {
     );
 
     observer.observe(node);
-    return () => observer.disconnect();
+
+    // Its stars twinkle only while it is in the window, or about to be: a
+    // twinkle is worked out on every frame, seen or not, and the page has six
+    // of these.
+    const near = new IntersectionObserver(([entry]) => node.toggleAttribute("data-near", entry.isIntersecting), {
+      rootMargin: "80px",
+    });
+    near.observe(node);
+    return () => {
+      observer.disconnect();
+      near.disconnect();
+    };
   }, []);
 
   return (

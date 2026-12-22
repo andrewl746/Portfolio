@@ -18,8 +18,8 @@ type ConstellationData = {
   scale?: number;
 };
 
-// One figure for each section, in the page's order: Overview, About,
-// Projects, Experience, Awards, Contact.
+// One figure for each section, in this order: Overview, About, Projects,
+// Experience, Awards, Contact.
 export const CONSTELLATIONS: Record<ConstellationName, ConstellationData> = {
   // Cygnus, dot for dot from NOIRLab's own pattern for it (10 stars, north
   // up): the swan's body runs from Deneb, the largest, at the tail through Sadr

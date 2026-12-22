@@ -5,10 +5,10 @@ import { SITE } from "@/lib/content";
 
 const ENTRIES = [
   { id: "overview", label: "Overview" },
-  { id: "about-me", label: "About" },
   { id: "projects", label: "Projects" },
   { id: "experience", label: "Experience" },
   { id: "awards", label: "Awards" },
+  { id: "about-me", label: "About" },
   { id: "contact", label: "Contact" },
 ];
 
@@ -233,6 +233,7 @@ export default function TopBar() {
           href="#about"
           onClick={menuOpen ? closeForNavigation : undefined}
           className="topbar-brand"
+          data-drag={SITE.name}
         >
           <span className="topbar-name">{SITE.name}</span>
           <span className="topbar-role">Software Engineer</span>

@@ -12,7 +12,10 @@ export const cross = (a: Vec3, b: Vec3): Vec3 => [
   a[2] * b[0] - a[0] * b[2],
   a[0] * b[1] - a[1] * b[0],
 ];
-export const len = (a: Vec3) => Math.hypot(a[0], a[1], a[2]);
+/** How long a vector is. Not Math.hypot, which is many times slower: these run
+ *  thousands of times a frame. */
+export const len3 = (x: number, y: number, z: number) => Math.sqrt(x * x + y * y + z * z);
+export const len = (a: Vec3) => len3(a[0], a[1], a[2]);
 export const unit = (a: Vec3): Vec3 => {
   const n = len(a) || 1;
   return [a[0] / n, a[1] / n, a[2] / n];

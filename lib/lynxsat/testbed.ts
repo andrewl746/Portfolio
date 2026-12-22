@@ -17,6 +17,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { buildModel, hang, type Held } from "./model";
 import { clamp, createSim, junk, wrap, type Line } from "./sim";
+import { reword } from "@/lib/reword";
+import { thousands } from "@/lib/thousands";
 
 // --- The view -------------------------------------------------------------------------
 // Three-quarters from the front, the satellite in the middle of the picture,
@@ -25,12 +27,12 @@ import { clamp, createSim, junk, wrap, type Line } from "./sim";
 // every tilt allowed, on a phone as on a laptop.
 /** Where the camera starts: round from the front and up from level, in
  *  radians, and how far back. */
-const HOME = { az: 0.42, el: 0.31, r: 140 };
+const HOME = { az: 0.42, el: 0.31, r: 130 };
 /** How far the view tilts, as the angle down from straight overhead, in
- *  radians: from about 33 degrees above level to just below it. From higher
+ *  radians: from about 30 degrees above level to just below it. From higher
  *  up the stage's circle opens out to its full depth and would need the
  *  camera much further back. */
-const TILT = { least: 1.0, most: 1.62 };
+const TILT = { least: 1.04, most: 1.62 };
 /** Let go mid-swing and the model coasts a little: seconds for the coasting
  *  speed to fall to about a third. By the clock, so it is the same on a 60 Hz
  *  screen as on a 144 Hz one. */
@@ -192,6 +194,10 @@ export function startTestbed({
       }
     });
     if (!renderer) return false;
+    // three.js asks each shader for its error report the first time it is
+    // used, and the page stands still until the graphics chip has answered.
+    // Only while working on it.
+    renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
     // Taken back last of all: the renderer, and before it everything it drew.
     // The canvas and its graphics context are left as they were found, so a
     // model started on the same canvas again begins from the same place: the
@@ -218,7 +224,7 @@ export function startTestbed({
     await piece(() => renderer.extensions.has("EXT_texture_filter_anisotropic"));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = 1.1;
     renderer.setClearColor(0x000000, 0);
     await rest();
     const { scene, platform, flywheel, target, spinner } = await buildModel(rest, keep);
@@ -288,10 +294,12 @@ export function startTestbed({
     drop(spare);
     drop(backdrop.geometry);
     drop(backdrop.material);
-    scene.add(new THREE.HemisphereLight(0x9cb8ff, 0x1c1510, 0.35));
-    const key = new THREE.DirectionalLight(0xffe1c2, 2.5);
+    // It stands in the dark of the page: one warm lamp from the front right, a
+    // cool edge from behind, and next to nothing from everywhere else.
+    scene.add(new THREE.HemisphereLight(0x9cb8ff, 0x1c1510, 0.07));
+    const key = new THREE.DirectionalLight(0xffe1c2, 4.2);
     key.position.set(36, 66, 30);
-    const rimLight = new THREE.DirectionalLight(0x7fb0ff, 1.35);
+    const rimLight = new THREE.DirectionalLight(0x7fb0ff, 3.6);
     rimLight.position.set(-52, 38, -46);
     scene.add(key, rimLight);
 
@@ -357,14 +365,14 @@ export function startTestbed({
     const fitNote = () => {
       if (!note.clientWidth) return;
       fitWidth = note.clientWidth;
-      const said = say.textContent;
+      const said = say.textContent ?? "";
       note.style.minHeight = "";
       let most = 0;
       for (const line of Object.values(LINES)) {
-        say.textContent = line;
+        reword(say, line);
         most = Math.max(most, note.offsetHeight);
       }
-      say.textContent = said;
+      reword(say, said);
       note.style.minHeight = `${most}px`;
     };
     const noteWatch = new ResizeObserver(() => {
@@ -378,13 +386,13 @@ export function startTestbed({
     const readout = (now: number, psi: number) => {
       if (now - readAt < 120) return;
       readAt = now;
-      offEl.textContent = `${Math.round(Math.abs(wrap(psi - S.theta)) * (180 / Math.PI))}°`;
+      reword(offEl, `${Math.round(Math.abs(wrap(psi - S.theta)) * (180 / Math.PI))}°`);
       const rpm = Math.round((Math.abs(S.wheel) * 60) / (2 * Math.PI) / 10) * 10;
-      wheelEl.textContent = `${rpm.toLocaleString("en-US")} rpm`;
+      reword(wheelEl, `${thousands(rpm)} rpm`);
       const line = sim.line();
       if (line !== shownLine) {
         shownLine = line;
-        say.textContent = LINES[line];
+        reword(say, LINES[line]);
       }
     };
     const wake = () => {

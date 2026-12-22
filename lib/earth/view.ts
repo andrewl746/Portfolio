@@ -2,7 +2,7 @@
 // point in space lands on screen. The same projection draws the Earth
 // (renderer.ts) and the satellites (satellites.ts), so they always line up.
 import { EARTH_DESKTOP, EARTH_MOBILE, type EarthFrame } from "@/lib/earth-scene";
-import { DEG, RE, add, cross, dot, ecef, len, mix, scale, slerp, smoothstep, unit, type Vec3 } from "./math";
+import { DEG, RE, add, cross, dot, ecef, len, len3, mix, scale, slerp, smoothstep, unit, type Vec3 } from "./math";
 
 /** Where a camera is (C, km), which way it looks, its roll, its focal length
  *  in px, and where on screen its optical axis lands (cx, cy). */
@@ -78,6 +78,15 @@ const AIR_TOP = 140;
 export const glowHeight = (pose: { C: Vec3; f: number }) =>
   (AIR_TOP * pose.f) / Math.sqrt(dot(pose.C, pose.C) - RE * RE);
 
+/** The highest place on screen (px, from the top) that anything up to `km` above
+ *  the ground shows at, for a level camera above it. */
+export function skyline(cam: Camera, km: number) {
+  const r = len(cam.C);
+  if (r <= RE + km) return -Infinity;
+  const up = Math.asin(Math.max(-1, Math.min(1, -dot(cam.fwd, cam.C) / r))) - Math.acos((RE + km) / r);
+  return cam.cy - Math.tan(up) * cam.f;
+}
+
 /** The Contact finale's render for a window: the wide one on landscape
  *  screens, the tall one on portrait ones (as the image's CSS picks them). */
 export const finaleFrame = (W: number, H: number): EarthFrame => (W > H ? EARTH_DESKTOP : EARTH_MOBILE);
@@ -129,12 +138,12 @@ export function see(cam: Camera, p: Vec3, sun?: Vec3): Seen {
   const z = dot(v, cam.fwd);
   const d: Vec3 = [v[0] / distance, v[1] / distance, v[2] / distance];
   const t = Math.min(distance, Math.max(0, -dot(cam.C, d)));
-  const clearance = Math.hypot(cam.C[0] + d[0] * t, cam.C[1] + d[1] * t, cam.C[2] + d[2] * t) - RE;
+  const clearance = len3(cam.C[0] + d[0] * t, cam.C[1] + d[1] * t, cam.C[2] + d[2] * t) - RE;
   let lit = 1;
   if (sun) {
     // Cylindrical shadow with a soft 80 km edge for the penumbra.
     const along = dot(p, sun);
-    const perp = Math.hypot(p[0] - along * sun[0], p[1] - along * sun[1], p[2] - along * sun[2]);
+    const perp = len3(p[0] - along * sun[0], p[1] - along * sun[1], p[2] - along * sun[2]);
     lit = along > 0 ? 1 : smoothstep(RE - 40, RE + 40, perp);
   }
   return {

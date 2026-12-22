@@ -9,7 +9,7 @@
 import { EARTH_MOBILE, SUN } from "@/lib/earth-scene";
 import type { ContactPass, PassFrame } from "./contact";
 import { clamp01, smoothstep, type Vec3 } from "./math";
-import type { EarthRenderer } from "./renderer";
+import type { Dawn, EarthRenderer } from "./renderer";
 import {
   angularSpeed,
   shadowExit,
@@ -23,6 +23,7 @@ import {
   ring,
   type Ring,
 } from "./satellites";
+import { LEAD_IN, drawFirstLight, type FirstLight } from "./first-light";
 import { camera, centreFor, finaleFrame, finalePose, type Pose } from "./view";
 
 /** Seconds of orbit per second on screen. */
@@ -91,6 +92,13 @@ export type Moment = {
   portrait: boolean;
   /** False when there is no WebGL2 and the finale image stands in for the live Earth. */
   gl: boolean;
+  /** Seconds since the opening began. */
+  since: number;
+  /** Whether the opening is drawn (first-light.ts): not with reduced motion,
+   *  and not without WebGL2. */
+  fresh: boolean;
+  /** The clock the frame was painted by, ms. */
+  now: number;
 };
 
 export type Shot = Pose & {
@@ -103,6 +111,13 @@ export type Shot = Pose & {
   shells: number;
   /** The bottom edge of the bar: the ember satellites flash clear of it. */
   top: number;
+  /** The view this one is a small turn away from, and its Sun: what the
+   *  satellites are timed for, so a turn never changes when one comes up. */
+  rest?: { C: Vec3; fwd: Vec3; sun: Vec3 };
+  /** How much of the Earth shows, 0 to 1, and the opening's dials (renderer.ts). */
+  earthIn?: number;
+  dawn?: Dawn;
+  light?: FirstLight | null;
 };
 
 /** An orbit as the stage draws it: its own copy of one, so that its plane can
@@ -173,8 +188,9 @@ export function createStage({
   onLoad: (part: number, what: string) => void;
   /** Asked once everything has loaded: how much longer to hold the opening, ms. */
   holdFor: () => number;
-  /** Called once, when everything the opening needs has loaded and it starts. */
-  onBegin: () => void;
+  /** Called once, when everything the opening needs has loaded and it starts,
+   *  with whether it is drawn (`fresh` in Moment). */
+  onBegin: (fresh: boolean) => void;
 }): Stage | null {
   const faceContext = faceCanvas.getContext("2d");
   if (!faceContext) return null;
@@ -184,6 +200,8 @@ export function createStage({
   // hitch: see `begin`.
   let start = 0;
   let began = false;
+  let bornAt = 0;
+  let fresh = false;
   let W = 0;
   let H = 0;
   let dpr = 1;
@@ -299,8 +317,9 @@ export function createStage({
     const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     const time = !began ? 0 : still ? STILL_TIME : Math.max(0, (now - start) / 1000);
     const y = window.scrollY;
-    const m: Moment = { W, H, y, max, p: clamp01(y / max), time, portrait: H > W, gl: earth.ok };
+    const m: Moment = { W, H, y, max, p: clamp01(y / max), time, portrait: H > W, gl: earth.ok, since: began ? (now - bornAt) / 1000 : 0, fresh, now };
     const shot = pose(m);
+    const restSun = shot.rest?.sun ?? shot.sun;
     // How far into the last screen's view the page is, before anything below
     // changes it: without WebGL the finale image stands in on every screen
     // (plate: 1), and the Contact pass must still wait for the last one.
@@ -312,7 +331,7 @@ export function createStage({
     // whenever its turn changes.
     const by =
       finaleFrame(W, H) === EARTH_MOBILE
-        ? ORBIT_TURN * (Math.atan2(shot.sun[1], shot.sun[0]) - Math.atan2(SUN[1], SUN[0]))
+        ? ORBIT_TURN * (Math.atan2(restSun[1], restSun[0]) - Math.atan2(SUN[1], SUN[0]))
         : 0;
     if (turn(track, by)) {
       flashKey = "";
@@ -341,10 +360,15 @@ export function createStage({
 
     const [cx, cy] = centreFor(shot.C, shot.fwd, shot.roll, shot.f, shot.apex[0], shot.apex[1]);
     const cam = camera(shot.C, shot.fwd, shot.roll, shot.f, cx, cy);
-    const key = [shot.C, shot.fwd, shot.roll, shot.f, cx, cy, shot.sun].flat().map((v) => v.toFixed(4)).join();
+    const shown = shot.earthIn ?? 1;
+    const key = [shot.C, shot.fwd, shot.roll, shot.f, cx, cy, shot.sun, shown, shot.dawn ? Object.values(shot.dawn) : 0].flat().map((v) => v.toFixed(4)).join();
     const drew = earth.ok && (dirty || key !== lastKey);
+    const calm = shot.rest ? camera(shot.rest.C, shot.rest.fwd, shot.roll, shot.f, cx, cy) : cam;
+    const calmKey = shot.rest
+      ? [calm.C, calm.fwd, shot.roll, shot.f, cx, cy, restSun, 1].flat().map((v) => v.toFixed(4)).join()
+      : key;
     if (drew) {
-      earth.render(cam, shot.sun);
+      earth.render(cam, shot.sun, shown, shot.dawn);
       lastKey = key;
       dirty = false;
     }
@@ -355,10 +379,10 @@ export function createStage({
     // it is worked out again only when one of those has changed. A phone's toolbars cover the bottom of the
     // canvas while they show, so the window ends where they begin.
     const sight = { W, H: Math.min(H, window.innerHeight), top: shot.top };
-    const sightKey = `${key}|${y}|${W}|${sight.H}`;
+    const sightKey = `${calmKey}|${y}|${W}|${sight.H}`;
     if (!still && sightKey !== flashKey) {
       flashKey = sightKey;
-      flashAt = flashPoint(cam, track, shot.sun, sight);
+      flashAt = flashPoint(calm, track, restSun, sight);
     }
 
     // Satellites.
@@ -386,21 +410,21 @@ export function createStage({
         // satellites stand where the finale's render has them.
         first = finaleFrame(W, H).orbit.start;
         if (!still && flashAt !== null) {
-          first = passStart(cam, track, flashAt, sight) - speed * (time + RISE_AFTER);
+          first = passStart(calm, track, flashAt, sight) - speed * (time + RISE_AFTER);
           // Any other that would start out in view waits until it has left
           // it, so none of them just appears in the middle of the sky.
-          for (const sat of fleet) sat.held = sat.hero && inView(cam, track, first + sat.u0 + speed * time, sight);
+          for (const sat of fleet) sat.held = sat.hero && inView(calm, track, first + sat.u0 + speed * time, sight);
         }
         lead = first;
       }
-      const edge = still ? null : shadowExit(track, shot.sun);
+      const edge = still ? null : shadowExit(track, restSun);
       for (const sat of fleet) {
         const pace = angularSpeed(sat.orbit) * TIME_SCALE * time;
         let u = sat.hero ? first + sat.u0 + pace * EMBER_PACE : sat.u0 + pace;
-        if (sat.hero && !still && flashAt !== null && !inView(cam, sat.orbit, u, sight)) {
+        if (sat.hero && !still && flashAt !== null && !inView(calm, sat.orbit, u, sight)) {
           if (startKey !== flashKey) {
             startKey = flashKey;
-            startAt = passStart(cam, track, flashAt, sight);
+            startAt = passStart(calm, track, flashAt, sight);
           }
           const ahead = (((startAt - u) % TURN) + TURN) % TURN;
           const most = angularSpeed(track) * TIME_SCALE * EMBER_PACE * NEXT_AFTER;
@@ -411,11 +435,11 @@ export function createStage({
         }
         const at = orbitPoint(sat.orbit, u);
         if (!sat.hero) {
-          drawDot(face, cam, at, shot.sun, a, 0.9);
+          drawDot(face, cam, at, restSun, a, 0.9);
           continue;
         }
         if (sat.held) {
-          if (inView(cam, sat.orbit, u, sight)) continue;
+          if (inView(calm, sat.orbit, u, sight)) continue;
           sat.held = false;
         }
         // A glint as it passes the flash point: a frame ago it was just short
@@ -440,7 +464,7 @@ export function createStage({
           if (gap > 0 && here >= 0 && here <= gap + 0.05) lit = 1;
           else if (gap < 0 && here < 0 && here >= gap - 0.05) lit = 0;
         }
-        drawHero(face, cam, sat.orbit, u, shot.sun, { alpha: a, glint, lit });
+        drawHero(face, cam, sat.orbit, u, restSun, { alpha: a, glint, lit });
         ember = { orbit: sat.orbit, u };
       }
     }
@@ -450,10 +474,12 @@ export function createStage({
         drawTrack(face, cam, o, sh * 0.62, 200);
         for (let i = 0; i < 5; i++) {
           const u = k * 1.7 + (i * Math.PI * 2) / 5 + angularSpeed(o) * TIME_SCALE * time;
-          drawDot(face, cam, orbitPoint(o, u), shot.sun, sh, 1.05);
+          drawDot(face, cam, orbitPoint(o, u), restSun, sh, 1.05);
         }
       });
     }
+
+    if (shot.light) drawFirstLight(face, shot.light);
 
     // The Contact pass, over all of it. Should it ever fail it is left out
     // from then on, and the Earth carries on without it.
@@ -522,6 +548,41 @@ export function createStage({
     layers = [...plate.querySelectorAll("img")];
     return layers.length ? layers.filter((img) => img.complete).length / layers.length : 0;
   };
+  // Chrome puts a program together for each kind of drawing the first time one
+  // comes up, and the whole page stands still while it does. On a first visit
+  // that was a tenth to a quarter of a second, four times over, in the middle
+  // of the opening. So every kind the opening draws is drawn once while the
+  // loading line is up: these on a canvas of their own that is never shown,
+  // and the first screen's words and name too faint to see (styles).
+  let rehearsed = true;
+  function rehearse() {
+    if (still || !earth.ok) return;
+    const c = document.createElement("canvas");
+    c.width = faceCanvas.width;
+    c.height = faceCanvas.height;
+    const g = c.getContext("2d");
+    if (!g || !window.createImageBitmap) return;
+    rehearsed = false;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const m: Moment = { W, H, y: 0, max: 1, p: 0, time: 0, portrait: H > W, gl: true, since: 0, fresh: false, now: performance.now() };
+    const shot = pose(m);
+    const [cx, cy] = centreFor(shot.C, shot.fwd, shot.roll, shot.f, shot.apex[0], shot.apex[1]);
+    const cam = camera(shot.C, shot.fwd, shot.roll, shot.f, cx, cy);
+    const u = flashPoint(cam, track, shot.sun, { W, H, top: shot.top }) ?? 0;
+    drawTrack(g, cam, track, 1, 240, { width: W < 768 ? 1.5 : 1.1, onEarth: 0.4 });
+    for (const glint of [0, 0.6]) drawHero(g, cam, track, u, shot.sun, { glint, lit: 0.5 });
+    drawDot(g, cam, orbitPoint(track, u), shot.sun, 1, 0.9);
+    for (const since of [0.02, 0.25, 0.6, 0.95]) {
+      drawFirstLight(g, { W, since, from: { y: H / 2, half: 130 }, apexY: shot.apex[1], drop: (dx) => (dx * dx) / (3 * W) });
+    }
+    // Asking for one pixel of it has it all drawn, without holding the page up.
+    createImageBitmap(c, 0, 0, 1, 1)
+      .then((b) => b.close(), () => {})
+      .then(() => {
+        rehearsed = true;
+        check();
+      });
+  }
   function begin() {
     if (began || dead) return;
     if (document.hidden) {
@@ -530,9 +591,11 @@ export function createStage({
     }
     waiting = false;
     began = true;
+    fresh = !still && earth.ok;
     // The Earth fades in first (styles), then the clock starts.
-    start = performance.now() + (still ? 0 : EARTH_IN);
-    onBegin();
+    bornAt = performance.now();
+    start = bornAt + (still ? 0 : fresh ? LEAD_IN * 1000 : EARTH_IN);
+    onBegin(fresh);
     refresh();
   }
   function check() {
@@ -565,7 +628,7 @@ export function createStage({
               ? ""
               : "the lettering");
     onLoad(part, what);
-    if (!all) return;
+    if (!all || !rehearsed) return;
     warming = true;
     refresh();
     requestAnimationFrame(() =>
@@ -620,6 +683,7 @@ export function createStage({
   // been asked for: they are what the first screen needs.
   needPlate();
   frame(performance.now());
+  rehearse();
   check();
 
   return {
