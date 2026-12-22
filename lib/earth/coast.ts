@@ -256,17 +256,22 @@ export function startCoast({
   }
 
   // --- The globe answers the pointer --------------------------------------------------
-  // On a laptop the Earth turns a little as the pointer moves over the first
-  // screen, so it reads as the live thing it is. The turn is about the Earth's
-  // own centre: its edge, and the name standing on it, stay where they are.
-  // It follows on a spring, and it is gone by the time the name has set.
-  const mouse = window.matchMedia("(hover: hover) and (pointer: fine)").matches && !reduced;
+  // On a laptop the Earth turns a little as the pointer moves, all the way
+  // down the page, so it reads as the live thing it is. The turn is about the
+  // Earth's own centre: its edge, and the name standing on it, stay where they
+  // are. It follows on a spring.
+  const mouse = renderer.ok && !reduced && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   const TURN_SIDE = 1.7 * DEG;
   const TURN_AHEAD = 1.1 * DEG;
+  /** On the last screen it turns less far ahead, by this share: Waterloo is
+   *  near the bottom edge of a laptop's window there, and would go under it. */
+  const AHEAD_LESS = 0.6;
   const want = { x: 0, y: 0 };
   const look = { x: 0, y: 0, vx: 0, vy: 0, at: 0 };
   const onPointer = (e: PointerEvent) => {
-    if (e.pointerType !== "mouse") return;
+    // With a button down the pointer is busy with something else: a model
+    // being turned, or words being selected.
+    if (e.pointerType !== "mouse" || e.buttons) return;
     want.x = (e.clientX / window.innerWidth) * 2 - 1;
     want.y = (e.clientY / window.innerHeight) * 2 - 1;
   };
@@ -355,11 +360,18 @@ export function startCoast({
     // The Sun moves from dusk to the finale's pre-dawn.
     const sun = ecef(18, mix(143, 80, p));
     const opening = m.fresh && m.since < LANDED;
-    if (mouse) follow(m.now, m.since > LANDED ? 1 - smoothstep(0, 0.7, y / pinLen) : 0);
+    const last = smoothstep(0.9, 1, endT);
+    // The finale image can't turn. Where the pointer turns the Earth, the live
+    // one stands on the last screen in its place. A graphics chip that has
+    // trouble keeping up is spared the turning and gets the image, once the
+    // Earth is back in line with it.
+    const turns = mouse && m.sharp;
+    if (mouse) follow(m.now, turns && m.since > LANDED ? 1 : 0);
+    const image = turns ? 0 : 1 - smoothstep(0, 0.15, Math.hypot(look.x, look.y));
     const turned = roundTheEarth(
       cam.C,
       cam.fwd,
-      (opening ? stillToCome(m.since) : 0) - look.y * TURN_AHEAD,
+      (opening ? stillToCome(m.since) : 0) - look.y * TURN_AHEAD * (1 - AHEAD_LESS * last),
       look.x * TURN_SIDE,
     );
     const setting = opening ? settingSun(turned.C, turned.fwd, m.since, sun) : null;
@@ -368,14 +380,17 @@ export function startCoast({
       ...turned,
       apex: [W / 2, apexY],
       sun: setting?.sun ?? sun,
-      dawn: setting?.dawn,
-      rest: { C: cam.C, fwd: cam.fwd, sun },
+      // The image's glow lies over the live Earth's own, so the sky there has
+      // it twice over. Without the image the live Earth's is that deep itself.
+      dawn: setting?.dawn ?? (last * (1 - image) > 0 ? { ink: 1, wake: -1, bloom: 0, high: 0, deep: last * (1 - image) } : undefined),
+      rest: { C: cam.C, fwd: cam.fwd, sun, most: mouse ? TURN_SIDE : 0 },
       earthIn: opening ? earthIn(m.since) : 1,
       light:
         opening && y < 4
           ? { W, since: m.since, from: lineFrom, apexY, drop: limbShape(W, H, hero) }
           : null,
-      plate: smoothstep(0.9, 1, endT),
+      last,
+      plate: last * image,
       plateShift: sink,
       shells: smoothstep(0.12, 0.7, y / pinLen) * (1 - smoothstep(0.3, 0.75, endT)),
       top: W < 768 ? 56 : 64,

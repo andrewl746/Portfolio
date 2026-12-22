@@ -78,6 +78,10 @@ const RISE_AFTER = 1.1;
  *  first flash later. Landscape screens keep the orbits as they are. */
 const ORBIT_TURN = -0.238;
 
+/** How many frames the Earth's pace is judged by (see `pace`). */
+const PACE = 30;
+const middle = (of: number[]) => [...of].sort((a, b) => a - b)[of.length >> 1];
+
 /** One frame's facts about the window and the scroll. */
 export type Moment = {
   /** Window width, and its height at its tallest (a phone's toolbars away). */
@@ -94,6 +98,8 @@ export type Moment = {
   gl: boolean;
   /** Seconds since the opening began. */
   since: number;
+  /** False once the Earth has had to be drawn less sharp to keep up. */
+  sharp: boolean;
   /** Whether the opening is drawn (first-light.ts): not with reduced motion,
    *  and not without WebGL2. */
   fresh: boolean;
@@ -103,6 +109,8 @@ export type Moment = {
 
 export type Shot = Pose & {
   sun: Vec3;
+  /** How far into the last screen's view the page is, 0 to 1. */
+  last: number;
   /** How much of the finale image shows over the live Earth, 0 to 1. */
   plate: number;
   /** How far the finale sits below the bottom edge, px (to leave the Contact text some sky). */
@@ -112,8 +120,9 @@ export type Shot = Pose & {
   /** The bottom edge of the bar: the ember satellites flash clear of it. */
   top: number;
   /** The view this one is a small turn away from, and its Sun: what the
-   *  satellites are timed for, so a turn never changes when one comes up. */
-  rest?: { C: Vec3; fwd: Vec3; sun: Vec3 };
+   *  satellites are timed for, so a turn never changes when one comes up. And
+   *  how far to either side the pointer can turn it, in radians. */
+  rest?: { C: Vec3; fwd: Vec3; sun: Vec3; most: number };
   /** How much of the Earth shows, 0 to 1, and the opening's dials (renderer.ts). */
   earthIn?: number;
   dawn?: Dawn;
@@ -264,10 +273,9 @@ export function createStage({
   // The Earth is drawn at up to two device px per CSS px. If a device can't
   // keep up while it scrolls (see below), it's drawn smaller and scaled up.
   let quality = 1;
-  let renderMs = 0;
-  let renderFrames = 0;
-  let idleMs = 0;
-  let idleFrames = 0;
+  // How long the last PACE frames of either kind took, ms.
+  const drawn: number[] = [];
+  const idle: number[] = [];
   let lastFrameAt = 0;
   let lastFrameDrew = false;
 
@@ -286,28 +294,27 @@ export function createStage({
     dirty = true;
   }
 
-  // Scrolling redraws the whole Earth every frame, which costs a slow
-  // graphics chip more than the satellites alone do. Frames are timed both
-  // ways; if the scrolling ones run well behind the others, the Earth drops a
-  // step in sharpness, once or twice at most, and stays there. Comparing the
-  // two keeps a browser that caps everything at 30 frames a second (a phone
-  // saving power) from being mistaken for a slow one.
+  // Scrolling, or turning under the pointer, redraws the Earth every frame,
+  // which costs a slow graphics chip more than the satellites alone do. Frames
+  // are timed both ways; if the ones with the Earth in them run well behind
+  // the others, it drops a step in sharpness, once or twice at most, and stays
+  // there. Comparing the two keeps a browser that caps everything at 30 frames
+  // a second (a phone saving power) from being mistaken for a slow one, and
+  // going by the middle one of each kind keeps a hitch or two from it (a
+  // recording starting to play, say).
   function pace(now: number, drew: boolean, time: number) {
     const dt = now - lastFrameAt;
     const steady = lastFrameAt > 0 && dt > 4 && dt < 120 && time > 3;
-    if (steady && drew && lastFrameDrew) {
-      renderMs += (dt - renderMs) * (renderFrames ? 0.1 : 1);
-      renderFrames++;
-    } else if (steady && !drew && !lastFrameDrew) {
-      idleMs += (dt - idleMs) * (idleFrames ? 0.1 : 1);
-      idleFrames++;
-    }
+    const kind = !steady || drew !== lastFrameDrew ? null : drew ? drawn : idle;
+    kind?.push(dt);
+    if (kind && kind.length > PACE) kind.shift();
     lastFrameAt = now;
     lastFrameDrew = drew;
-    if (renderFrames >= 30 && idleFrames >= 30 && renderMs > 28 && renderMs > idleMs * 1.45 && quality > 0.6) {
+    if (kind !== drawn || dt <= 28 || quality <= 0.6 || drawn.length < PACE || idle.length < PACE) return;
+    const took = middle(drawn);
+    if (took > 28 && took > middle(idle) * 1.45) {
       quality *= 0.75;
-      renderFrames = 0;
-      renderMs = 0;
+      drawn.length = 0;
       earth.resize(dpr * quality);
       dirty = true;
     }
@@ -317,13 +324,9 @@ export function createStage({
     const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     const time = !began ? 0 : still ? STILL_TIME : Math.max(0, (now - start) / 1000);
     const y = window.scrollY;
-    const m: Moment = { W, H, y, max, p: clamp01(y / max), time, portrait: H > W, gl: earth.ok, since: began ? (now - bornAt) / 1000 : 0, fresh, now };
+    const m: Moment = { W, H, y, max, p: clamp01(y / max), time, portrait: H > W, gl: earth.ok, since: began ? (now - bornAt) / 1000 : 0, sharp: quality === 1, fresh, now };
     const shot = pose(m);
     const restSun = shot.rest?.sun ?? shot.sun;
-    // How far into the last screen's view the page is, before anything below
-    // changes it: without WebGL the finale image stands in on every screen
-    // (plate: 1), and the Contact pass must still wait for the last one.
-    const lastView = shot.plate;
     ember = null;
 
     // The orbits' planes, turned for where the page is (ORBIT_TURN): in the
@@ -418,10 +421,13 @@ export function createStage({
         lead = first;
       }
       const edge = still ? null : shadowExit(track, restSun);
+      // On screen, in the view they are timed for or in the turned one that is
+      // drawn: a satellite is moved on or let in only when it is in neither.
+      const showing = (o: Ring, u: number) => inView(calm, o, u, sight) || (cam !== calm && inView(cam, o, u, sight));
       for (const sat of fleet) {
         const pace = angularSpeed(sat.orbit) * TIME_SCALE * time;
         let u = sat.hero ? first + sat.u0 + pace * EMBER_PACE : sat.u0 + pace;
-        if (sat.hero && !still && flashAt !== null && !inView(calm, sat.orbit, u, sight)) {
+        if (sat.hero && !still && flashAt !== null && !showing(sat.orbit, u)) {
           if (startKey !== flashKey) {
             startKey = flashKey;
             startAt = passStart(calm, track, flashAt, sight);
@@ -439,7 +445,7 @@ export function createStage({
           continue;
         }
         if (sat.held) {
-          if (inView(calm, sat.orbit, u, sight)) continue;
+          if (showing(sat.orbit, u)) continue;
           sat.held = false;
         }
         // A glint as it passes the flash point: a frame ago it was just short
@@ -485,7 +491,7 @@ export function createStage({
     // from then on, and the Earth carries on without it.
     if (pass) {
       try {
-        pass.draw({ W, H, top: shot.top, show: lastView, cam, ember, alpha: a });
+        pass.draw({ W, H, top: shot.top, show: shot.last, cam, rest: calm, most: shot.rest?.most ?? 0, ember, alpha: a });
       } catch (err) {
         console.error("The Contact pass failed to draw; carrying on without it.", err);
         pass = null;
@@ -564,7 +570,7 @@ export function createStage({
     if (!g || !window.createImageBitmap) return;
     rehearsed = false;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const m: Moment = { W, H, y: 0, max: 1, p: 0, time: 0, portrait: H > W, gl: true, since: 0, fresh: false, now: performance.now() };
+    const m: Moment = { W, H, y: 0, max: 1, p: 0, time: 0, portrait: H > W, gl: true, since: 0, sharp: true, fresh: false, now: performance.now() };
     const shot = pose(m);
     const [cx, cy] = centreFor(shot.C, shot.fwd, shot.roll, shot.f, shot.apex[0], shot.apex[1]);
     const cam = camera(shot.C, shot.fwd, shot.roll, shot.f, cx, cy);

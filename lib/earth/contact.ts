@@ -39,10 +39,14 @@ export type PassFrame = {
   H: number;
   /** The bottom edge of the bar. */
   top: number;
-  /** How much of the finale image shows over the live Earth, 0 to 1. The pass
-   *  belongs to that view and is drawn as strongly as it shows. */
+  /** How far into the last screen's view the page is, 0 to 1. The pass belongs
+   *  to that view and is drawn that strongly. */
   show: number;
   cam: Camera;
+  /** The same view with the Earth unturned (`rest` in Shot), and how far to
+   *  either side the pointer can turn it, in radians. */
+  rest: Camera;
+  most: number;
   /** The ember satellite's orbit and where on it the satellite is, on a frame
    *  it was drawn. */
   ember: { orbit: Ring; u: number } | null;
@@ -145,13 +149,47 @@ export function createContactPass({
     c.stroke();
   }
 
-  // The readout as a small picture, drawn once and then slid along with the
-  // satellite. Words drawn straight onto a moving spot do not glide: the
-  // browser sets each letter on the pixel grid, so beside a satellite that
-  // moves under half a pixel a frame they hop a whole pixel at a time, up
-  // and down and unevenly sideways, while the brackets round the satellite
-  // move smoothly. A picture can be placed between pixels.
-  let tag: { key: string; picture: HTMLCanvasElement; w: number; h: number } | null = null;
+  // The pass's words as small pictures, each drawn once and then slid along
+  // with what it belongs to: the satellite, or Waterloo as the Earth turns.
+  // Words drawn straight onto a moving spot do not glide: the browser sets
+  // each letter on the pixel grid, so beside something that moves under half
+  // a pixel a frame they hop a whole pixel at a time, up and down and
+  // unevenly sideways, while the brackets and the ring move smoothly. A
+  // picture can be placed between pixels.
+  type Label = { key: string; picture: HTMLCanvasElement; w: number; h: number };
+  const labels: Record<string, Label & { text: number }> = {};
+  /** The words at Waterloo. `text` is how wide they are, without the picture's
+   *  own margins (LABEL). They have to be as sharp with the Earth at rest as
+   *  the page's own words, wherever between the pixels it comes to rest, so
+   *  they are drawn half as large again as they will show. */
+  const LABEL = { side: 7, base: 15, h: 22 };
+  function label(line: string, font: string, ink: string) {
+    const key = `${line}|${font}|${scale}`;
+    const old = labels[font];
+    if (old?.key === key) return old;
+    const picture = old?.picture ?? document.createElement("canvas");
+    const g = picture.getContext("2d");
+    if (!g) return null;
+    const grain = scale * 1.5;
+    g.font = font;
+    const text = g.measureText(line).width;
+    picture.width = Math.ceil((text + 2 * LABEL.side) * grain); // (which clears it, too)
+    picture.height = Math.ceil(LABEL.h * grain);
+    g.setTransform(grain, 0, 0, grain, 0, 0);
+    g.font = font;
+    g.fillStyle = ink;
+    g.fillText(line, LABEL.side, LABEL.base);
+    return (labels[font] = { key, picture, text, w: picture.width / grain, h: picture.height / grain });
+  }
+  /** Sets one down with its words starting, or ending, at x and standing on y. */
+  function set(l: { picture: HTMLCanvasElement; text: number; w: number; h: number }, align: "left" | "right", x: number, y: number, alpha: number) {
+    c.globalAlpha = alpha;
+    c.drawImage(l.picture, x - LABEL.side - (align === "right" ? l.text : 0), y - LABEL.base, l.w, l.h);
+    c.globalAlpha = 1;
+  }
+
+  // The readout, on a plate of its own.
+  let tag: Label | null = null;
   function readout(line: string) {
     const font = `11px ${mono()}`;
     const key = `${line}|${font}|${scale}`;
@@ -187,6 +225,7 @@ export function createContactPass({
   // Drawn before the typeface arrived, it would keep the stand-in's letters.
   const onFonts = () => {
     tag = null;
+    for (const font of Object.keys(labels)) delete labels[font];
   };
   document.fonts?.addEventListener("loadingdone", onFonts);
 
@@ -340,23 +379,31 @@ export function createContactPass({
 
     // Its name goes up and to the left of the pin, into the dark over Lake
     // Huron, unless the page's own caption or footer is there (they are on a
-    // phone). Then it takes the first spot beside the pin that is clear.
+    // phone). Then it takes the first spot beside the pin that is clear. The
+    // spot is chosen for where Waterloo is with the Earth unturned, clear for
+    // as far as the pointer can take it to either side (and a sixth of that up
+    // and down), so the name never changes sides as the Earth turns.
+    const home = f.most ? see(f.rest, WATERLOO) : pin;
+    const sway = f.most ? Math.max(0, (RE * f.most * f.rest.f) / home.distance - 6) : 0;
     const free = (x0: number, y0: number, x1: number, y1: number) =>
-      x0 >= 8 && x1 <= f.W - 8 && !words.some((r) => x0 < r.x1 + 6 && x1 > r.x0 - 6 && y0 < r.y1 && y1 > r.y0);
+      x0 - sway >= 8 &&
+      x1 + sway <= f.W - 8 &&
+      !words.some(
+        (r) => x0 - sway < r.x1 + 6 && x1 + sway > r.x0 - 6 && y0 - sway / 6 < r.y1 && y1 + sway / 6 > r.y0,
+      );
     const fits = (align: Spot["align"], x: number, y: number, w: number, rise: number) =>
       align === "right" ? free(x - w, y - rise, x, y + 3) : free(x, y - rise, x + w, y + 3);
     const spots: Spot[] = [
-      { align: "right", x: pin.x - 20, y: pin.y - 12, leader: [-5, -4, -16, -12.5] },
-      { align: "right", x: pin.x - 11, y: pin.y + 5, leader: null },
-      { align: "left", x: pin.x + 11, y: pin.y + 5, leader: null },
-      { align: "left", x: pin.x + 20, y: pin.y - 12, leader: [5, -4, 16, -12.5] },
-      { align: "right", x: pin.x - 24, y: pin.y - 38, leader: [-4, -5, -19, -35] },
+      { align: "right", x: home.x - 20, y: home.y - 12, leader: [-5, -4, -16, -12.5] },
+      { align: "right", x: home.x - 11, y: home.y + 5, leader: null },
+      { align: "left", x: home.x + 11, y: home.y + 5, leader: null },
+      { align: "left", x: home.x + 20, y: home.y - 12, leader: [5, -4, 16, -12.5] },
+      { align: "right", x: home.x - 24, y: home.y - 38, leader: [-4, -5, -19, -35] },
     ];
-    const placeFont = `italic 16px ${serif()}`;
-    c.textBaseline = "alphabetic";
-    c.font = placeFont;
-    const placeW = c.measureText(PLACE).width;
-    const spot = spots.find((s) => fits(s.align, s.x, s.y, placeW, 13)) || spots[0];
+    // The place name is a caption, and captions are brass.
+    const place = label(PLACE, `italic 16px ${serif()}`, rgba(BRASS, 1));
+    if (!place) return;
+    const spot = spots.find((s) => fits(s.align, s.x, s.y, place.text, 13)) || spots[0];
     const leader = spot.leader;
     if (leader) {
       behindWords(() => {
@@ -368,29 +415,24 @@ export function createContactPass({
         c.stroke();
       });
     }
-    // The place name is a caption, and captions are brass.
-    c.textAlign = spot.align;
-    c.fillStyle = rgba(BRASS, show);
-    c.fillText(PLACE, spot.x, spot.y);
+    set(place, spot.align, spot.x + pin.x - home.x, spot.y + pin.y - home.y, show);
     // On a phone there is no room for more on Waterloo's line, and stacked
     // over its name it reads as clutter: the link says it alone there.
     if (!inContact || narrow) return;
 
     // "In contact" and how far: on the name's line beyond it, else above it,
     // else below it. If none of those is clear the link itself says it.
-    const report = `In contact, ${thousands(Math.round(range))} km away`;
-    c.font = `12px ${mono()}`;
-    const reportW = c.measureText(report).width;
+    const report = label(`In contact, ${thousands(Math.round(range))} km away`, `12px ${mono()}`, rgba(INK, 1));
+    if (!report) return;
     const out = spot.align === "right" ? -1 : 1;
     const where = [
-      [spot.x + out * (placeW + 14), spot.y],
+      [spot.x + out * (place.text + 14), spot.y],
       [spot.x, spot.y - 18],
       [spot.x, spot.y + 17],
-    ].find(([x, y]) => fits(spot.align, x, y, reportW, 10));
+    ].find(([x, y]) => fits(spot.align, x, y, report.text, 10));
     if (!where) return;
     const on = (reduced ? 1 : Math.min(1, sinceLink / 0.25)) * linkUp;
-    c.fillStyle = rgba(INK, 0.95 * on);
-    c.fillText(report, where[0], where[1]);
+    set(report, spot.align, where[0] + pin.x - home.x, where[1] + pin.y - home.y, 0.95 * on);
   }
 
   return {

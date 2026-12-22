@@ -37,6 +37,10 @@ uniform float uHasRegion, uHasGlobal, uFade;
 // blooms on the limb, and how high it stands there, in radians.
 uniform float uInk, uWake;
 uniform vec2 uSet;
+// How far this Earth stands in for the finale image, 0 to 1: with the air's
+// glow over the sky a second time, and with the image's wider bloom of light
+// round the cities.
+uniform float uDeep;
 out vec4 o;
 const float PI = 3.141592653589793, RE = 6371.0, GAIN = 2.2;
 const vec3 BLUE = vec3(0.1144, 0.3763, 1.0);
@@ -95,8 +99,10 @@ void main(){
 
   float kmPerPx = max(tc, 1.0) / uF;
   float cover = tc > 0.0 ? clamp(0.5 - ht / kmPerPx, 0.0, 1.0) : 0.0;
-  vec3 col = As;
-  float alpha = aA;
+  vec3 sky = As * (1.0 + uDeep * (1.0 - aA));
+  float aS = 1.0 - (1.0 - aA) * (1.0 - aA * uDeep);
+  vec3 col = sky;
+  float alpha = aS;
   if (cover > 0.0) {
     float disc = b * b - (dot(uC, uC) - RE * RE);
     vec3 n = normalize(uC + (-b - sqrt(max(disc, 0.0))) * d);
@@ -126,6 +132,20 @@ void main(){
       float flare = 1.0 + 1.5 * exp(-pow((past - 0.10) / 0.10, 2.0));
       L0 *= lit * flare; L1 *= lit * flare; L2 *= lit * flare;
     }
+    vec2 gx = dFdx(uvR), gy = dFdy(uvR);
+    if (uDeep > 0.0) {
+      // From two rings of places round about: one coarse look at the map would
+      // show its squares. The slopes are given, not left to the chip to find,
+      // so that it skips all of this on the other screens.
+      vec2 across = gx * uRes.x * 0.0035, down = gy * uRes.x * 0.0035;
+      vec3 bloom = vec3(0.0);
+      for (int i = 0; i < 4; i++) {
+        float a = float(i) * PI / 2.0, b = a + PI / 4.0;
+        bloom += textureGrad(uNightR, uvR + across * cos(a) + down * sin(a), gx * 11.3, gy * 11.3).rgb * 0.16
+               + textureGrad(uNightR, uvR + 2.0 * (across * cos(b) + down * sin(b)), gx * 11.3, gy * 11.3).rgb * 0.09;
+      }
+      L2 += bloom * 0.83 * inR * uDeep;
+    }
     vec3 lights = (L0 * 1.3 + L1 * 0.5 + L2 * 0.3) * vec3(1.08, 1.02, 0.94) / GAIN * ext * uHasGlobal * (1.0 - smoothstep(-0.12, 0.02, mu));
 
     vec3 s = texture(uBase, uvG).rgb * (0.35 + 0.65 * ext);
@@ -139,8 +159,8 @@ void main(){
     vec3 Ls = srgb(lights);
     s = Ls + s * (1.0 - clamp(max3(Ls), 0.0, 1.0));
     s = As + s * (1.0 - aA);
-    col = mix(As, s, cover);
-    alpha = mix(aA, 1.0, cover);
+    col = mix(sky, s, cover);
+    alpha = mix(aS, 1.0, cover);
   }
   o = vec4(col * uInk, alpha * mix(uInk, 1.0, cover)) * uFade;
 }`;
@@ -148,13 +168,14 @@ void main(){
 const UNIFORMS = [
   "uRes", "uC", "uFwd", "uRight", "uUp", "uSun", "uF", "uCenter", "uRegion",
   "uNightG", "uNightR", "uBase", "uDay", "uHasRegion", "uHasGlobal", "uFade",
-  "uInk", "uWake", "uSet",
+  "uInk", "uWake", "uSet", "uDeep",
 ] as const;
 type UniformName = (typeof UNIFORMS)[number];
 type MapName = "uBase" | "uNightG" | "uNightR" | "uDay";
 
-/** The opening's three dials (uInk, uWake and uSet above). */
-export type Dawn = { ink: number; wake: number; bloom: number; high: number };
+/** The opening's three dials (uInk, uWake and uSet above), and the last
+ *  screen's one (uDeep). */
+export type Dawn = { ink: number; wake: number; bloom: number; high: number; deep?: number };
 
 export type EarthRenderer = {
   /** False when the browser has no WebGL2: the page falls back to the finale image. */
@@ -347,6 +368,7 @@ export function createEarthRenderer(canvas: HTMLCanvasElement): EarthRenderer {
     g.uniform1f(U.uInk, dawn?.ink ?? 1);
     g.uniform1f(U.uWake, dawn?.wake ?? -1);
     g.uniform2f(U.uSet, dawn?.bloom ?? 0, dawn?.high ?? 0);
+    g.uniform1f(U.uDeep, dawn?.deep ?? 0);
     g.clearColor(0, 0, 0, 0);
     g.clear(g.COLOR_BUFFER_BIT);
     if (fade <= 0.003) return;
