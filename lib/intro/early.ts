@@ -3,13 +3,19 @@
 // one: there is one for windows taller than they are wide, one for wide ones,
 // and one for those in between.
 //
-// No film for: a link to a section, a return with the back button, or a reload
-// partway down (they know where they are going); anyone who has asked for less
-// motion or less data; a slow connection; a browser that can't draw the Earth
-// it ends on, or that only plays films over the whole screen (some apps' own
-// browsers on an iPhone). They get the page's own opening, and nothing of the
-// film is fetched. So does a device that says it can't play this film
-// smoothly, which it knows from how it did the last time.
+// A visit to the plain address has it, and so does every reload, wherever on
+// the page that was. It ends on the first screen, so that is where the page
+// opens then, and a section in the address is taken out of it.
+//
+// No film for: a link to a section or a return with the back button (they know
+// where they are going); a page the browser let go of while another tab or app
+// was in front, and loads again by itself inside half an hour (they were in the
+// middle of it); anyone who has asked for less motion or less data; a slow
+// connection; a browser that can't draw the Earth it ends on, or that only
+// plays films over the whole screen (some apps' own browsers on an iPhone).
+// They get the page's own opening, and nothing of the film is fetched. So does
+// a device that says it can't play this film smoothly, which it knows from how
+// it did the last time.
 //
 // In a tab opened behind another it all waits until that is looked at.
 //
@@ -32,18 +38,24 @@ const films = [FILMS.tall, FILMS.square, FILMS.wide].map(({ tag, W, H, dense, co
   },
 }));
 
+/** When the page goes out of sight it writes down the time (intro-away), and it crosses that out when it is looked at again, left, or reloaded by hand. A page the browser lets go of isn't told, so there the time is still written down when it loads again. */
 export const EARLY = `(function(){
 var h=document.documentElement.classList,c=navigator.connection||{},can=navigator.mediaCapabilities,w=window,
 is=function(q){return matchMedia(q).matches},shape=${JSON.stringify(films)}[is("(orientation: portrait)")?0:is("(min-aspect-ratio: 7/5)")?2:1],
-nav=(performance.getEntriesByType("navigation")[0]||{}).type,deep;
-try{deep=sessionStorage.getItem("intro-past");addEventListener("pagehide",function(){sessionStorage.setItem("intro-past",scrollY>innerHeight/2?"1":"")})}catch(e){}
-if(location.hash.length>1||nav==="back_forward"||nav==="reload"&&deep||c.saveData||/2g/.test(c.effectiveType)||c.effectiveType==="3g"&&!(c.downlink>4)||
+nav=(performance.getEntriesByType("navigation")[0]||{}).type,away,
+put=function(t){try{sessionStorage.setItem("intro-away",t)}catch(e){}},look=function(){put(document.hidden?Date.now():"")};
+try{away=Date.now()-sessionStorage.getItem("intro-away")<18e5}catch(e){}
+put("");document.addEventListener("visibilitychange",look);
+addEventListener("pagehide",function(){document.removeEventListener("visibilitychange",look);put("")});
+addEventListener("pageshow",function(){document.addEventListener("visibilitychange",look)});
+if(nav==="back_forward"||(nav==="reload"?away:location.hash.length>1)||c.saveData||/2g/.test(c.effectiveType)||c.effectiveType==="3g"&&!(c.downlink>4)||
 is("not all and (-webkit-video-playable-inline)")||is("(prefers-reduced-motion: reduce)")||!w.WebGL2RenderingContext)return;
 var l=document.createElement("link"),asked=new URLSearchParams(location.search).get("season"),
 me=w.intro={up:false,asked:0,film:"/intro/film-"+(${JSON.stringify(NAMES)}.indexOf(asked)<0?${today}:asked)+shape.tag+".mp4",drop:function(){},
 fail:function(){if(!me.up){h.remove("m-flight","m-rolling");me.drop()}}};
 l.rel="preload";l.as="image";l.type="image/avif";l.fetchPriority="high";l.href="/intro/film-first"+shape.tag+".avif";document.head.appendChild(l);
 h.add("m-flight");
+try{history.scrollRestoration="manual";if(location.hash)history.replaceState(null,"",location.pathname+location.search)}catch(e){}
 if(document.hidden){h.add("m-behind");document.addEventListener("visibilitychange",function(){h.remove("m-behind")},{once:true})}
 if(can&&can.decodingInfo)can.decodingInfo(shape.ask).then(function(a){if(!a.supported||!a.smooth)me.fail()},function(){});
 setTimeout(function(){if(!me.up&&!h.contains("m-rolling"))me.fail()},4000);setTimeout(function(){if(!me.up)me.fail()},12000);
