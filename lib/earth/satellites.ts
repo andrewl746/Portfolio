@@ -47,7 +47,7 @@ export const angularSpeed = (o: Ring) => Math.sqrt(MU / o.radius ** 3);
 
 /** Where in the window a satellite can be seen: the window's size and the
  *  bottom edge of the bar. */
-export type Sight = { W: number; H: number; top: number };
+type Sight = { W: number; H: number; top: number };
 
 /** Room kept between a flash and the window's edges, px. */
 const FLASH_MARGIN = 44;
@@ -166,13 +166,15 @@ export function flashPoint(cam: Camera, o: Ring, sun: Vec3, sight: Sight): numbe
 }
 
 /** A whole orbit as a brass line: faint in front of the night side, clearer
- *  over the sky. */
+ *  over the sky. What of it is past the edges of the window (W by H, px),
+ *  more than half as a rule, is left out. */
 export function drawTrack(
   c: Ctx,
   cam: Camera,
   o: Ring,
   alpha: number,
   steps: number,
+  { W, H }: { W: number; H: number },
   { width = 1.1, onEarth = 0.18 }: { width?: number; onEarth?: number } = {},
 ) {
   c.lineWidth = width;
@@ -184,8 +186,12 @@ export function drawTrack(
     const p = orbitPoint(o, (Math.PI * 2 * i) / steps);
     const s = see(cam, p);
     const ok = s.z > 0 && s.clearance > 0;
-    const onFace = s.clearance < 9000 && overEarth(cam, p);
-    if (prev && ok && prev.ok) {
+    // (both ends past the same edge, by more than the line is wide)
+    const out =
+      prev &&
+      (Math.max(prev.x, s.x) < -2 || Math.min(prev.x, s.x) > W + 2 || Math.max(prev.y, s.y) < -2 || Math.min(prev.y, s.y) > H + 2);
+    if (prev && ok && prev.ok && !out) {
+      const onFace = s.clearance < 9000 && overEarth(cam, p);
       c.strokeStyle = rgba(BRASS, (onFace ? onEarth : 0.42) * alpha * smoothstep(0, 60, s.clearance + 60));
       c.beginPath();
       c.moveTo(prev.x, prev.y);
@@ -196,6 +202,9 @@ export function drawTrack(
   }
 }
 
+/** How much of its orbit the ember satellite's trail is, in radians. */
+const TRAIL = 0.05;
+
 /** The ember satellite with its trail: dim in Earth's shadow, a glint as it
  *  comes out into sunlight, dimmer and redder through the air near the limb. */
 export function drawHero(
@@ -204,7 +213,7 @@ export function drawHero(
   o: Ring,
   u: number,
   sun: Vec3,
-  { glint = 0, alpha = 1, trail = 0.05, lit: lightAs }: { glint?: number; alpha?: number; trail?: number; lit?: number } = {},
+  { glint = 0, alpha = 1, lit: lightAs }: { glint?: number; alpha?: number; lit?: number } = {},
 ) {
   const at = orbitPoint(o, u);
   const here = see(cam, at, sun);
@@ -215,7 +224,7 @@ export function drawHero(
   let prev: Seen | null = null;
   for (let i = 0; i <= 26; i++) {
     const t = i / 26;
-    const q = orbitPoint(o, u - trail * (1 - t));
+    const q = orbitPoint(o, u - TRAIL * (1 - t));
     const s = see(cam, q, sun);
     // Both ends in front of the camera: an end behind it projects to nonsense
     // and the stroke would cross the whole screen.

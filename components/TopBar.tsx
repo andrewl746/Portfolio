@@ -13,7 +13,8 @@ const ENTRIES = [
 ];
 
 // While the mobile drawer is open, the page behind it can't scroll and is
-// inert, so keyboard and screen reader focus stay inside the menu.
+// inert, so keyboard and screen reader focus stay in the menu and the bar,
+// which has the button that closes it.
 function lockPage(locked: boolean) {
   document.documentElement.style.overflow = locked ? "hidden" : "";
   const main = document.querySelector("main");
@@ -111,7 +112,9 @@ export default function TopBar() {
   //
   // And which section is being read: the last one whose top has passed a line
   // 60% down the window, which is about when its title has risen clear of the
-  // Earth, or the last section once the page can't scroll any further. Each
+  // Earth, or the last section once the page can't scroll any further. (On a
+  // very tall window the line stops at 700 px: the shortest section is about
+  // 760, and going to it would mark the one after it.) Each
   // section's place on the page is measured once, and again whenever the
   // page's layout changes, so a scroll frame reads no layout. (Watching for
   // sections to cross a band of the window is simpler, but a browser ignores
@@ -145,7 +148,7 @@ export default function TopBar() {
         collect();
       }
       if (!sections.length) return;
-      const line = y + window.innerHeight * 0.6;
+      const line = y + Math.min(700, window.innerHeight * 0.6);
       const atEnd = y >= document.documentElement.scrollHeight - window.innerHeight - 2;
       let id = sections[0].id;
       for (const s of sections) if (atEnd || s.top <= line) id = s.id;
@@ -171,11 +174,12 @@ export default function TopBar() {
     };
   }, []);
 
-  // Back and Forward go to the section in the address. The browser leaves that
-  // to the page once the page has kept its own place while it opened
-  // (lib/loading-lock.ts).
+  // Back and Forward put the phone's menu away. And they go to the section in
+  // the address, for as long as the page keeps its own place, which is while
+  // it opens (lib/loading-lock.ts). After that the browser has the place.
   useEffect(() => {
     const follow = () => {
+      setMenuOpen(false);
       if (history.scrollRestoration !== "manual") return;
       if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
       else window.scrollTo({ top: 0 });
@@ -298,7 +302,6 @@ export default function TopBar() {
         ref={drawerRef}
         id="mobile-nav"
         role="dialog"
-        aria-modal="true"
         aria-label="Site navigation"
         tabIndex={-1}
         inert={!menuOpen}

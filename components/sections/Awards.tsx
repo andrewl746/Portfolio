@@ -10,7 +10,7 @@ export default function Awards() {
       <Constellation name="coronaBorealis" />
       <h2 className="section-title">Awards</h2>
 
-      <div className="reveal">
+      <div>
         <p className="mt-8 max-w-xl text-sm leading-relaxed text-body m-intro">
           {figures(
             "Hackathons I’ve won at and my competitive programming results. 500+ problems solved across DMOJ and Codeforces.",

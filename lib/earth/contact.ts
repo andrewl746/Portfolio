@@ -11,7 +11,9 @@
 // (stage.ts), so everything here is placed with the Earth's own projection.
 import { MU } from "@/lib/earth-scene";
 import { thousands } from "@/lib/thousands";
+import { litAt } from "./first-light";
 import { DEG, RE, dot, ecef, len, smoothstep, unit, type Vec3 } from "./math";
+import type { Dawn } from "./renderer";
 import { BRASS, EMBER, orbitPoint, rgba, type Rgb, type Ring } from "./satellites";
 import { see, type Camera, type Seen } from "./view";
 
@@ -42,6 +44,8 @@ export type PassFrame = {
   /** How far into the last screen's view the page is, 0 to 1. The pass belongs
    *  to that view and is drawn that strongly. */
   show: number;
+  /** The light coming up as the page opens, while it does (first-light.ts). */
+  dawn?: Dawn;
   cam: Camera;
   /** The same view with the Earth unturned (`rest` in Shot), and how far to
    *  either side the pointer can turn it, in radians. */
@@ -114,27 +118,30 @@ export function createContactPass({
 
   // --- The page's own words near the pin ----------------------------------------------
   // The finale's caption and the footer: on a phone they stand right by
-  // Waterloo. Lines pass behind them and the names keep clear of them. They
-  // move with the page, so they are read again a few times a second.
+  // Waterloo. Lines pass behind them and the names keep clear of them, and the
+  // satellite's readout of the words over the Earth as well. They move with
+  // the page, so they are read again a few times a second.
   let busy: Box[] = [];
+  let over: Box[] = [];
   let busyAt = -1e9;
   function written(now: number) {
     if (now - busyAt < 250) return busy;
     busyAt = now;
     const origin = canvas.getBoundingClientRect();
-    busy = [];
-    for (const el of root.querySelectorAll(".end-caption span, .end-foot footer span")) {
-      for (const r of el.getClientRects()) {
-        if (r.width > 0 && r.height > 0) {
-          busy.push({ x0: r.left - origin.left, y0: r.top - origin.top, x1: r.right - origin.left, y1: r.bottom - origin.top });
-        }
-      }
-    }
+    const boxes = (selector: string) =>
+      [...root.querySelectorAll(selector)]
+        .flatMap((el) => [...el.getClientRects()])
+        .filter((r) => r.width > 0 && r.height > 0)
+        .map((r) => ({ x0: r.left - origin.left, y0: r.top - origin.top, x1: r.right - origin.left, y1: r.bottom - origin.top }));
+    busy = boxes(".end-caption span, .end-foot footer span");
+    over = boxes("#contact > h2, #contact > div > p, #contact > div a");
     return busy;
   }
 
   // --- Lock-on ------------------------------------------------------------------------
   let lockedAt = 0; // when the brackets started closing on this pass, ms; 0 before that
+  let side = 0; // where the readout stands: to the satellite's right (1), to its left (-1) or, with no room, nowhere
+  let sideAt = 0; // since when, ms
 
   function brackets(x: number, y: number, half: number, arm: number, alpha: number) {
     c.strokeStyle = rgba(EMBER, alpha);
@@ -241,6 +248,7 @@ export function createContactPass({
   function lockOn(f: PassFrame, sat: Seen | null, now: number, strength: number) {
     if (!(strength > 0) || !f.ember || !sat || !inFrame(f, sat)) {
       lockedAt = 0;
+      side = 0;
       return;
     }
     if (!lockedAt) lockedAt = now;
@@ -258,12 +266,31 @@ export function createContactPass({
     const r = f.ember.orbit.radius;
     const plate = readout(`${Math.round(r - RE)} km up, ${Math.sqrt(MU / r).toFixed(2)} km/s`);
     if (!plate) return;
-    const fade = reduced ? seen : Math.min(1, (now - lockedAt - CLOSE) / 180) * seen;
-    // To the satellite's right, or to its left where the window ends first.
-    const right = sat.x < f.W - (plate.w + 46);
-    const x0 = right ? sat.x + 22 : sat.x - 22 - plate.w;
-    c.globalAlpha = fade;
-    c.drawImage(plate.picture, x0, sat.y - plate.h / 2, plate.w, plate.h);
+    // To the satellite's right, or else to its left. It stays on the one side
+    // for as long as there is room, gone by the time it would touch the window's
+    // edge or anything written, and only then comes up on the other: it never
+    // lies on the page's words, and never jumps across the satellite.
+    const left = (to: number) => (to > 0 ? sat.x + 22 : sat.x - 22 - plate.w);
+    const room = (to: number) => {
+      const x0 = left(to);
+      const x1 = x0 + plate.w;
+      const y0 = sat.y - plate.h / 2;
+      const y1 = y0 + plate.h;
+      let gap = Math.min(x0 - 8, f.W - 8 - x1);
+      for (const r of [...busy, ...over]) gap = Math.min(gap, Math.max(r.x0 - x1, x0 - r.x1, r.y0 - y1, y0 - r.y1));
+      return smoothstep(2, 12, gap);
+    };
+    if (!side || !room(side)) {
+      const next = room(1) ? 1 : room(-1) ? -1 : 0;
+      if (next !== side) sideAt = now;
+      side = next;
+    }
+    if (!side) return;
+    const clear = room(side);
+    // (With less motion nothing moves on from a half faded label.)
+    const fade = reduced ? Math.round(clear) : clear * Math.min(1, (now - Math.max(sideAt, lockedAt + CLOSE)) / 180);
+    c.globalAlpha = seen * fade;
+    c.drawImage(plate.picture, left(side), sat.y - plate.h / 2, plate.w, plate.h);
     c.globalAlpha = 1;
   }
 
@@ -436,7 +463,9 @@ export function createContactPass({
   }
 
   return {
-    draw(f) {
+    draw(frame) {
+      // What is written at Waterloo comes up with its lights.
+      const f = { ...frame, show: frame.show * litAt(WATERLOO, frame.cam.C, frame.dawn) };
       fit(f.W, f.H);
       const now = performance.now();
       const at = f.ember ? orbitPoint(f.ember.orbit, f.ember.u) : null;

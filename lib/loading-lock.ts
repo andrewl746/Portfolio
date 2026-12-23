@@ -7,7 +7,10 @@
 // - The browser puts a reloaded page back where it had been scrolled to. So
 //   it is told not to, and the page is put at the top while it waits and
 //   again as the lock lifts. A link to a section (#projects) is a request to
-//   open there, and still does.
+//   open there, and still does. So is a return with the back button, or to a
+//   page the browser had let go of: that opens where it was left (introPlace,
+//   lib/intro/early.ts). Once the page is free the browser keeps the place by
+//   itself again, so Back after a jump goes to where the visitor jumped from.
 // - A flick on a trackpad goes on sending wheel events for a second or so.
 //   One begun under the lock would scroll the page as the lock lifted, so
 //   its run is swallowed until it pauses.
@@ -24,9 +27,17 @@ const RUN_GAP = 180;
 /** How long after the lock lifts anything begun under it can still be swallowed, ms. */
 const SETTLE = 2500;
 
-/** Watches the scene's root (.coast) and guards the page while it says "wait". */
+declare global {
+  interface Window {
+    /** How far down the page a visitor who comes back to it was, px (lib/intro/early.ts). */
+    introPlace?: number;
+  }
+}
+
+/** Watches the scene's root (.coast) and guards the page while it says "wait", or the film that opens it is still there. */
 export function startLoadingLock(coast: HTMLElement): () => void {
-  const locked = () => coast.dataset.scene === "wait";
+  const html = document.documentElement;
+  const locked = () => coast.dataset.scene === "wait" || html.classList.contains("m-flight");
   const section = () => {
     try {
       return location.hash.length > 1
@@ -36,10 +47,11 @@ export function startLoadingLock(coast: HTMLElement): () => void {
       return null;
     }
   };
-  // The first screen, or the section the address names.
+  // The first screen, or the section the address names, or where it was left.
   const toTop = () => {
     const el = section();
-    if (el) el.scrollIntoView({ behavior: "instant", block: "start" });
+    if (window.introPlace !== undefined) window.scrollTo({ top: window.introPlace, left: 0, behavior: "instant" });
+    else if (el) el.scrollIntoView({ behavior: "instant", block: "start" });
     else window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   };
 
@@ -90,6 +102,13 @@ export function startLoadingLock(coast: HTMLElement): () => void {
     window.removeEventListener("keydown", onKeyDown, opts);
     window.removeEventListener("keyup", onKeyUp, opts);
   };
+  /** The browser keeps the place by itself from here on. (Told so before the page has loaded, it could still put a reloaded one back.) */
+  const handBack = () => {
+    try {
+      history.scrollRestoration = "auto";
+    } catch {}
+  };
+  const loaded = () => window.setTimeout(handBack, 0);
   /** Takes the listeners off once the page is free and nothing begun under the lock is left. */
   function release(force = false) {
     if (phase === "locked") return;
@@ -101,6 +120,8 @@ export function startLoadingLock(coast: HTMLElement): () => void {
     held.clear();
     window.clearTimeout(timer);
     unlisten();
+    if (document.readyState === "complete") handBack();
+    else window.addEventListener("load", loaded, { once: true });
   }
 
   const sync = () => {
@@ -118,6 +139,7 @@ export function startLoadingLock(coast: HTMLElement): () => void {
       phase = "settle";
       settleEnd = performance.now() + SETTLE;
       toTop();
+      delete window.introPlace;
       // Checked again, as a run could end without another event to notice it.
       const tick = () => {
         release(performance.now() >= settleEnd);
@@ -128,11 +150,13 @@ export function startLoadingLock(coast: HTMLElement): () => void {
   };
   const watch = new MutationObserver(sync);
   watch.observe(coast, { attributes: true, attributeFilter: ["data-scene"] });
+  watch.observe(html, { attributes: true, attributeFilter: ["class"] });
   sync();
 
   return () => {
     watch.disconnect();
     window.clearTimeout(timer);
+    window.removeEventListener("load", loaded);
     unlisten();
   };
 }

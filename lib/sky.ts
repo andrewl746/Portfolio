@@ -157,7 +157,7 @@ function seat(
  * All six are measured, then all are moved: each time a page that has just
  * been changed is measured, the browser lays it out again first.
  */
-export function seatFigures(): void {
+function seatFigures(): void {
   // Between these widths About's text runs on under its figure. There its
   // grid starts below the figure (--about-clear, from the bottom of the
   // title), so the grid follows the figure and doesn't hold it up.

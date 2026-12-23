@@ -7,7 +7,7 @@
 // Everything here ends exactly on the first screen as it stands, so nothing
 // the first screen was laid out for changes.
 import type { Dawn } from "./renderer";
-import { RE, add, clamp01, cross, dot, easeInOut, len, mix, scale, slerp, smoothstep, unit, type Vec3 } from "./math";
+import { DEG, RE, add, clamp01, cross, dot, easeInOut, len, mix, scale, slerp, smoothstep, unit, type Vec3 } from "./math";
 
 /** The clock the name and the text run on starts this long after the opening does, s. */
 export const LEAD_IN = 0.4;
@@ -20,8 +20,6 @@ const SUNSET_AT = 15;
 /** How far under the horizon the Sun is there as the Earth comes in, and how far it drops, degrees. */
 const SUN_FROM = -0.4;
 const SUN_TO = 9;
-
-const DEG = Math.PI / 180;
 
 /** Turns a vector about an axis (a unit vector) by an angle in radians. */
 function turn(v: Vec3, axis: Vec3, by: number): Vec3 {
@@ -59,6 +57,14 @@ export const stillToCome = (since: number) => (since >= LANDED ? 0 : -BACK * DEG
 /** How much of the Earth is there, 0 to 1. It is whole before the name starts
  *  up behind it; what comes up after that is its light (dawn). */
 export const earthIn = (since: number) => smoothstep(0.24, 0.4, since);
+
+/** How far the lights have come up at a place on it, 0 to 1 (uWake in the
+ *  shader): what is written there comes up with them. */
+export function litAt(place: Vec3, C: Vec3, dawn?: Dawn): number {
+  if (!dawn || dawn.wake <= -0.9) return 1;
+  const far = Math.acos(dot(unit(place), unit(C))) / Math.acos(RE / len(C));
+  return smoothstep(0.1, 0.3, far - dawn.wake);
+}
 
 /** Where the Sun is while the opening plays: going down on the limb a little
  *  right of the middle, then away along it to where the first screen has it,

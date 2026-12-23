@@ -38,8 +38,8 @@ export default function Constellation({ name }: { name: ConstellationName }) {
     }
 
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
           setDrawn(true);
           observer.disconnect();
         }
@@ -52,7 +52,7 @@ export default function Constellation({ name }: { name: ConstellationName }) {
     // Its stars twinkle only while it is in the window, or about to be: a
     // twinkle is worked out on every frame, seen or not, and the page has six
     // of these.
-    const near = new IntersectionObserver(([entry]) => node.toggleAttribute("data-near", entry.isIntersecting), {
+    const near = new IntersectionObserver((entries) => node.toggleAttribute("data-near", entries[entries.length - 1].isIntersecting), {
       rootMargin: "80px",
     });
     near.observe(node);

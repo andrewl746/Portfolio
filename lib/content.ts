@@ -229,7 +229,7 @@ export const PROJECTS: Project[] = [
   },
 ];
 
-export type Award = {
+type Award = {
   event: string;
   result: string;
   year: string;
@@ -273,13 +273,13 @@ export const AWARDS: { group: string; awards: Award[] }[] = [
 ];
 
 // A sentence with one name in it linked, as in HERO_LINES.
-export type LinkedText = { before: string; name: string; href: string; after: string };
+type LinkedText = { before: string; name: string; href: string; after: string };
 
 // One of a job's points: what it is about, in a word or two that stand beside
 // it, and the point itself.
-export type Point = { about: string; text: string | LinkedText };
+type Point = { about: string; text: string | LinkedText };
 
-export type ExperienceEntry = {
+type ExperienceEntry = {
   org: string;
   role: string;
   period: string;

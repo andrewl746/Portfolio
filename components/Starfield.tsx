@@ -245,6 +245,7 @@ export default function Starfield({ variant = "classic" }: { variant?: "classic"
     let raf = 0;
     let width = 0;
     let height = 0;
+    let density = 0;
 
     // Satellite passes run on their own clock, which only advances while the
     // loop does, so a pass picks up where it left off after the tab was
@@ -296,12 +297,13 @@ export default function Starfield({ variant = "classic" }: { variant?: "classic"
       const nextWidth = canvas.clientWidth;
       const nextHeight = canvas.clientHeight;
       if (!nextWidth || !nextHeight) return;
-      if (nextWidth === width && nextHeight === height) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (nextWidth === width && nextHeight === height && dpr === density) return;
       const widthChanged = nextWidth !== width;
       width = nextWidth;
       height = nextHeight;
+      density = dpr;
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -339,6 +341,7 @@ export default function Starfield({ variant = "classic" }: { variant?: "classic"
     resize();
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    window.addEventListener("resize", resize); // (a screen of another sharpness, or the page's zoom)
     document.addEventListener("visibilitychange", onVisibility);
     if (!still) raf = requestAnimationFrame(loop);
     // Where the film's sky lies is known for certain once the lettering is in.
@@ -355,6 +358,7 @@ export default function Starfield({ variant = "classic" }: { variant?: "classic"
       gone = true;
       cancelAnimationFrame(raf);
       observer.disconnect();
+      window.removeEventListener("resize", resize);
       document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [variant]);

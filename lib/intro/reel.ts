@@ -5,23 +5,25 @@
 //
 // The first lines of the page start it (early.ts), and this sees it through.
 // While it plays the page behind it does nothing that would make it stumble.
-// As the camera arrives the name comes up over the film (rise.ts), and once
-// that is at the top of its move and all is still, the page wakes up. The film
-// ends on just what the first screen shows, so the page can take its place and
-// settle behind its last picture. Then the film goes and the rest comes in.
+// As the camera arrives the name, the words and the bar come in over the film,
+// as they do where the page opens without one (rise.ts), and once all that is
+// at rest the page wakes up. The film ends on just what the first screen shows,
+// so the page can take its place and settle behind its last picture. Then the
+// film goes, and what is over it a moment later.
 
 import { filmFor, FILMS, FROM, laid, type Flight, type Page } from "./gate";
 import { bringUp, SETS_OFF } from "./rise";
 
 /** The name is put in its place this long before it sets off, s. Where the page isn't there by so long after that, the page brings it up itself once the film is over. */
 const NAME = { before: 0.5, after: 0.35 };
-/** So long after it set off it is at the top of its move, to within a pixel, s, and hangs there: now the page gets ready behind the film. The first time a browser draws each kind of thing it holds the whole screen up, half a second in all on a first visit and more on a slow phone, so this can't be any sooner. */
-const HANGS = 1.05;
-/** The same where the page brings the name up: the camera has stopped by here, s, to within a pixel. */
+/** The page gets ready behind the film once the name is at rest, to within a pixel: this long before its move is over, ms. The first time a browser draws each kind of thing it holds the whole screen up, half a second in all on a first visit and more on a slow phone, so anything still moving would stop and jump. Somebody who wants to go on before that gets the page at once. */
+const EARLY = 70;
+const ONWARD = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+/** And no sooner than the camera has stopped, s, to within a pixel. */
 const RESTS = 8.6;
 /** It has settled once this many of its frames in a row took no longer than this, ms, or after this long at the most, ms. */
 const SETTLED = { frames: 4, each: 40, most: 800 };
-/** The film has faded this long after that, ms, and with it all that lay over the page goes. (Where the page brings the name up it stays for this long, and the page's bar comes in then.) */
+/** The film has faded this long after that, ms, and then all that lay over the page goes at once: what is under it is the same by now. (Where the page brings the name up it stays for this long, and the page's bar comes in then.) */
 const GONE = { named: 200, plain: 420 };
 /** From when the film is moved to where its Earth lies on the page's own, if it isn't there already, and how long that takes, s: while everything rushes past, so nobody sees it. */
 const SHIFT = 5.9;
@@ -74,6 +76,10 @@ export function play(host: HTMLElement, flight: Flight): () => void {
   let [seen, stood, dry, was, had] = [0, 0, 0, performance.now(), 0];
   const look = window.setInterval(() => {
     const [now, t] = [performance.now(), FROM + video.currentTime];
+    // (a page that was asleep meanwhile had nobody before it)
+    const slept = Math.max(0, now - was - 250);
+    was += slept;
+    if (me.asked) me.asked += slept;
     if (t > RESTS && !naming) flight.rest();
     else if (t > SHIFT) shift();
     if (t < SHIFT && choppy()) return flight.giveUp();
@@ -85,7 +91,7 @@ export function play(host: HTMLElement, flight: Flight): () => void {
       if (waited < SLOW.from) had = has;
       else if (waited > SLOW.after && has - had < (film === FILMS.tall ? SLOW.tall : SLOW.rest) * (waited - SLOW.from)) return flight.giveUp();
     }
-    if (document.hidden) stood = dry = -STUCK;
+    if (document.hidden) [stood, dry] = [-STUCK, seen ? -STUCK : 0];
     else if (rolling && !video.ended && video.currentTime === seen) {
       stood += now - was;
       if (video.readyState < 3 && seen > 0.1 && t < RESTS) dry += now - was;
@@ -95,7 +101,10 @@ export function play(host: HTMLElement, flight: Flight): () => void {
     [seen, was] = [video.currentTime, now];
   }, 80);
   const back = () => {
-    if (!document.hidden && video.paused && !video.ended && flight.holds) video.play().catch(() => flight.giveUp());
+    if (document.hidden || !video.paused || video.ended || !flight.holds) return;
+    // (one that hasn't started yet does once enough of it is in: early.ts)
+    if (me.asked && !video.currentTime && video.readyState < 4) return;
+    video.play().catch(() => flight.giveUp());
   };
   document.addEventListener("visibilitychange", back);
   // Each film is made for windows of about its own shape.
@@ -110,6 +119,8 @@ export function play(host: HTMLElement, flight: Flight): () => void {
     window.clearInterval(look);
     document.removeEventListener("visibilitychange", back);
     window.removeEventListener("resize", fit);
+    for (const kind of ONWARD) window.removeEventListener(kind, onward);
+    host.querySelector(".intro-first")?.remove();
     delete host.dataset.name;
     me.drop();
   };
@@ -120,6 +131,10 @@ export function play(host: HTMLElement, flight: Flight): () => void {
   const at = () => FROM + video.currentTime;
   const on = () => flight.holds && !over;
   const still = () => video.ended || (flight.named > 0 && stood > STUCK);
+  let eager = false;
+  const onward = () => {
+    eager = true;
+  };
   /** The name comes up over the end of the film, if the page can say where to by then. */
   const lift = async () => {
     while (on() && at() < SETS_OFF - NAME.before) await pause(40);
@@ -129,8 +144,10 @@ export function play(host: HTMLElement, flight: Flight): () => void {
       const go = await bringUp(host, page.name);
       while (on() && at() < SETS_OFF) await frame();
       if (!on()) return;
-      flight.named = go();
-      await pause(flight.named + HANGS * 1000 - performance.now());
+      const { named, rests } = go();
+      flight.named = named;
+      for (const kind of ONWARD) window.addEventListener(kind, onward, { passive: true });
+      while (on() && !eager && performance.now() < named + rests - EARLY) await frame();
       while (on() && at() < RESTS && !still()) await frame();
       flight.rest();
     } catch (err) {
@@ -159,7 +176,6 @@ export function play(host: HTMLElement, flight: Flight): () => void {
       last = now;
     }
     host.dataset.up = "";
-    if (flight.named) document.documentElement.classList.add("m-up");
     flight.covered = false;
     await pause(flight.named ? GONE.named : GONE.plain);
     flight.clear(false);

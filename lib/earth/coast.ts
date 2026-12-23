@@ -17,7 +17,7 @@ import { reword } from "@/lib/reword";
 import { createEarthRenderer } from "./renderer";
 import type { Flight, Rise } from "@/lib/intro/gate";
 import { createStage, type Moment, type Shot } from "./stage";
-import { aim, blend, finalePose, glowHeight, limbDrop, type Pose } from "./view";
+import { aim, blend, finalePose, glowHeight, limbDrop, onEarth, type Pose } from "./view";
 
 // --- The name -------------------------------------------------------------------------
 // Fraunces at its display size, measured in name sizes: from the top of the
@@ -58,8 +58,10 @@ const LAST_OUT: [number, number][] = [
  *  screen's scroll, 0 to 1. It is hidden only at the very end of it, with
  *  nothing left in sight to vanish. */
 const SET_BY = 0.985;
-/** The loading line shows once the page has been loading this long, ms (as in
- *  the styles), and then stays up at least this long. */
+/** Once all is here the loading line runs to its end, in about this long, ms. */
+const LINE_RUN = 120;
+/** With reduced motion it shows once the page has been loading this long, ms
+ *  (as in the styles), and then stays up at least this long. */
 const LINE_AFTER = 900;
 const LINE_LEAST = 800;
 /** The least space kept between the name and each edge of the window, px. */
@@ -177,13 +179,18 @@ export function startCoast({
           flight.giveUp();
         }
       : null,
-    flight?.holds ? { fetch: flight.lead(), draw: flight.whenAtRest() } : null,
+    flight?.holds ? { fetch: flight.lead(), over: flight.whenOver(), draw: flight.whenAtRest() } : null,
   );
   // Without WebGL2 the finale image stands in for the live Earth, and the
   // first screen is laid out for it (globals.css).
   if (!renderer.ok) root.dataset.gl = "off";
+  // On a very slow line the page has shown itself by now, without the scene
+  // (globals.css). Somebody may be reading it, so nothing on it goes away
+  // again: there is no opening, and the Earth comes in behind it once all of
+  // that is here.
+  const late = !flight?.holds && !root.dataset.scene && getComputedStyle(page).visibility === "visible";
   // Whether the opening is drawn (first-light.ts), or the Earth only fades in.
-  let opens = renderer.ok && !reduced;
+  let opens = renderer.ok && !reduced && !late;
 
   // --- The first screen ---------------------------------------------------------------
   // It has to hold the bar, the line above the name, the name, and under the
@@ -194,6 +201,7 @@ export function startCoast({
   let lay: {
     W: number;
     H: number;
+    gl: boolean;
     size: number;
     gap: number;
     heroY: number;
@@ -211,7 +219,7 @@ export function startCoast({
     lay = null;
   };
   function heroLayout(W: number, H: number, portrait: boolean, hero: Pose, gl: boolean) {
-    if (lay && lay.W === W && lay.H === H) return lay;
+    if (lay && lay.W === W && lay.H === H && lay.gl === gl) return lay;
     if (!box) measureHero();
     const b = box!;
     const wide = W >= 1100;
@@ -225,11 +233,19 @@ export function startCoast({
     // differently), the name is brought in until it fits the window.
     const widthPerPx = name!.getBoundingClientRect().width / (parseFloat(getComputedStyle(name!).fontSize) || 1);
     if (widthPerPx > 0) size = Math.min(size, (W - 2 * NAME_MARGIN) / widthPerPx);
-    const gap = short ? 20 : 28; // between the line above the name and its capitals
-    const above = bar + (short ? 12 : 22) + b.top + gap; // the line above the name clears the bar
+    const heroH = heroEl!.offsetHeight;
+    // Held sideways inside a browser, a phone's window can be shorter still.
+    // There the air goes first, and then some more of the name.
+    const air = tiny ? clamp01((H - 290) / 90) : 1;
+    const gap = short ? 12 + 8 * air : 28; // between the line above the name and its capitals
+    const above = bar + (short ? 6 + 6 * air : 22) + b.top + gap; // the line above the name clears the bar
+    if (tiny) size = Math.min(size, Math.max(0.1 * H, (heroH - 16 - b.band - 4 - above) / (CAPS + SUNK)));
     // On a wide screen the text under the limb stands on the Earth, clear of
-    // the limb where it is lowest.
-    const room = wide ? H - b.bottom - b.band - (short ? 12 : 18) - limbDrop(hero, W / 2 - b.gutter) : Infinity;
+    // the limb where it is lowest. Held sideways, a phone has it right under
+    // the name's feet.
+    let room = Infinity;
+    if (wide) room = H - b.bottom - b.band - (short ? 12 : 18) - limbDrop(hero, W / 2 - b.gutter);
+    else if (tiny) room = heroH - 16 - b.band - 4 - SUNK * size;
     if (above + CAPS * size > room) size = Math.min(size, Math.max(0.16 * W, (room - above) / CAPS));
     const least = above + CAPS * size;
     let heroY = Math.max(least, Math.min(H * (portrait ? 0.36 : 0.56), room));
@@ -242,14 +258,13 @@ export function startCoast({
     // hand's breadth under the limb.
     let bandY: number | null = null;
     if (!wide) {
-      const heroH = heroEl!.offsetHeight;
       const free = heroH - heroY - b.band;
       bandY = Math.min(heroY + Math.min(220, Math.max(tiny ? 40 : 96, 0.45 * free)), heroH - (tiny ? 16 : 32) - b.band);
       if (!tiny) bandY = Math.max(bandY, heroY + 40); // on a very small screen it runs off the bottom sooner than up over the name
     }
     // (If the name can't be measured, its width on a laptop serves, 3.68 sizes.)
     const half = ((widthPerPx > 0 ? widthPerPx : 1 / 0.245 - 0.4) * size) / 2;
-    lay = { W, H, size, gap, heroY, bandY, half };
+    lay = { W, H, gl, size, gap, heroY, bandY, half };
     return lay;
   }
 
@@ -326,17 +341,59 @@ export function startCoast({
   // What pose() worked out that place() needs.
   let v = { pinLen: 1, heroY: 0, apexY: 0, size: 0, gap: 0, glow: 0, under: 0, depth: 0, bandY: null as number | null };
   let heroPose: Pose | null = null;
-  /** The name's way up as place() has it, for the film that brings it up over its own end (lib/intro/rise.ts). */
+  let seen: Pose | null = null; // the Earth as it is on screen
+  // The first screen's opening, `time` seconds into it and with `t` of its
+  // scroll gone, 0 to 1. It is the same wherever it is seen: place() draws it
+  // on the page, and the film that opens the page over its own last picture
+  // (lib/intro/rise.ts).
+  //
+  // The name rests with its baseline a little below the top of the limb, in
+  // front of the Earth. It rises from behind the Earth until it stands clear
+  // on the limb, then settles down in front of it. On scroll it goes back up
+  // clear, then behind, and sets: the whole way, so that the Earth has covered
+  // every letter by SET_BY, and never less than a little over its own size.
+  /** Where the top of the name's box is, px down the window. */
+  const nameTop = (time: number, t: number) => {
+    const { heroY, apexY, size, under, depth } = v;
+    const rest = heroY + (SUNK - BASELINE) * size;
+    const rise = (1 - easeOut(clamp01((time - 0.15) / (PEAK - 0.15)))) * under;
+    const set = t * t * Math.max(size * 1.05, depth / (SET_BY * SET_BY)) + (apexY - heroY);
+    // How far the name is from its place in front, back toward clear of the
+    // Earth: 1 at the top of the move, 0 at rest.
+    const clear = Math.max(1 - easeInOut((time - PEAK) / SETTLE), easeInOut(t / LIFT));
+    return rest + rise + set - clear * SUNK * size;
+  };
+  /** How much of its feet shows in front of the Earth. It changes sides at the
+   *  top of the move, over a moment, because the glow the feet stand in there
+   *  tints them a little when they are behind it. */
+  const nameNear = (time: number, t: number) =>
+    Math.min(smoothstep(PEAK - 0.08, PEAK + 0.08, time), 1 - smoothstep(LIFT * 0.85, LIFT, t));
+  /** How strongly the words round it show: they fade in as it rises, and out as it sets. */
+  const wordsIn = (time: number, t: number) => (1 - smoothstep(0.06, 0.36, t)) * smoothstep(0.5, 1.7, time);
+  /** All that for the film, with the words put where they belong. */
   const rise = (): Rise => {
-    const { size, heroY, under } = v;
+    const { size, heroY, apexY, glow } = v;
     const [W, H] = [lay!.W, lay!.H];
     const { C, f } = heroPose!;
     const km = Math.sqrt(dot(C, C) - RE * RE) / f;
-    return { size, top: heroY - BASELINE * size, under, edge: [W / 2, heroY], drop: limbShape(W, H, heroPose!), km };
+    place({ y: 0, time: 0 });
+    return {
+      size,
+      top: (time) => nameTop(time, 0),
+      near: (time) => nameNear(time, 0),
+      words: (time) => wordsIn(time, 0),
+      peak: PEAK,
+      rests: PEAK + SETTLE,
+      line: apexY - glow,
+      edge: [W / 2, heroY],
+      drop: limbShape(W, H, heroPose!),
+      km,
+    };
   };
 
   function pose(m: Moment): Shot {
     const { W, H, y, max, p, portrait } = m;
+    write("gl", m.gl ? "" : "off", (off) => (off ? (root.dataset.gl = off) : delete root.dataset.gl));
     const pinLen = Math.max(1, pin!.offsetHeight - H);
     const endStart = offsetWithin(end!, document.body) - H;
     // Off Newfoundland, looking south-west down the coast: ocean on the left,
@@ -366,6 +423,7 @@ export function startCoast({
       y < pinLen
         ? mix(hero.apex[1], floor, easeInOut(clamp01((y - pinLen * 0.08) / (pinLen * 0.92))))
         : mix(floor, fin.apex[1], easeInOut(endT));
+    seen = m.gl ? { ...cam, apex: [W / 2, apexY] } : { ...fin, apex: [fin.apex[0], Math.max(fin.apex[1], apexY)] };
     const glow = glowHeight(hero);
     // How far down the name has to start to be wholly behind the Earth: its
     // own height, and as much again as the limb has dropped away by the ends
@@ -389,10 +447,11 @@ export function startCoast({
     // The finale image can't turn. Where the pointer turns the Earth, the live
     // one stands on the last screen in its place. A graphics chip that has
     // trouble keeping up is spared the turning and gets the image, once the
-    // Earth is back in line with it.
+    // Earth is back in line with it. Nor can the image light up as the page
+    // opens: there it comes in over the live one once that has landed.
     const turns = mouse && m.sharp;
     if (mouse) follow(m.now, turns && m.since > LANDED ? 1 : 0);
-    const image = turns ? 0 : 1 - smoothstep(0, 0.15, Math.hypot(look.x, look.y));
+    const image = turns ? 0 : (1 - smoothstep(0, 0.15, Math.hypot(look.x, look.y))) * (m.fresh ? smoothstep(LANDED, LANDED + 0.8, m.since) : 1);
     const turned = roundTheEarth(
       cam.C,
       cam.fwd,
@@ -400,14 +459,15 @@ export function startCoast({
       look.x * TURN_SIDE,
     );
     const setting = opening ? settingSun(turned.C, turned.fwd, m.since, sun) : null;
+    // The image's glow lies over the live Earth's own, so the sky there has
+    // it twice over. Without the image the live Earth's is that deep itself.
+    const deep = last * (1 - image) * (opening ? smoothstep(1.2, LANDED, m.since) : 1);
     return {
       ...cam,
       ...turned,
       apex: [W / 2, apexY],
       sun: setting?.sun ?? sun,
-      // The image's glow lies over the live Earth's own, so the sky there has
-      // it twice over. Without the image the live Earth's is that deep itself.
-      dawn: setting?.dawn ?? (last * (1 - image) > 0 ? { ink: 1, wake: -1, bloom: 0, high: 0, deep: last * (1 - image) } : undefined),
+      dawn: setting ? { ...setting.dawn, deep } : deep > 0 ? { ink: 1, wake: -1, bloom: 0, high: 0, deep } : undefined,
       rest: { C: cam.C, fwd: cam.fwd, sun, most: mouse ? TURN_SIDE : 0 },
       earthIn: opening ? earthIn(m.since) : 1,
       light:
@@ -432,33 +492,45 @@ export function startCoast({
     apply(value);
   };
 
-  function place(m: Moment) {
-    const { y, time, later } = m;
-    const { pinLen, heroY, apexY, size, gap, glow, under, depth, bandY } = v;
+  // --- What the Earth covers ----------------------------------------------------------
+  // The page goes on behind the Earth, its links too. A press on the Earth is
+  // for none of them, and a mouse over it finds nothing there (.m-under,
+  // globals.css). A press from the keyboard is let through (its detail is 0):
+  // whatever has the focus has been brought up into the clear.
+  let pointer: [number, number] | null = null;
+  const cover = () =>
+    write("under", pointer && seen && onEarth(seen, ...pointer) ? "1" : "", (on) => page!.classList.toggle("m-under", on === "1"));
+  const onPoint = (e: PointerEvent) => {
+    if (e.type === "pointermove" && (e.pointerType !== "mouse" || e.buttons)) return;
+    pointer = [e.clientX, e.clientY];
+    cover();
+  };
+  const onPress = (e: MouseEvent) => {
+    if (!e.detail || !seen || !onEarth(seen, e.clientX, e.clientY)) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  for (const type of ["pointermove", "pointerdown"] as const) window.addEventListener(type, onPoint, { passive: true, capture: true });
+  for (const type of ["click", "auxclick"] as const) page.addEventListener(type, onPress, true);
+  const uncover = () => {
+    for (const type of ["pointermove", "pointerdown"] as const) window.removeEventListener(type, onPoint, true);
+    for (const type of ["click", "auxclick"] as const) page.removeEventListener(type, onPress, true);
+    page.classList.remove("m-under");
+  };
+
+  function place({ y, time }: Pick<Moment, "y" | "time">) {
+    const { pinLen, heroY, apexY, size, gap, glow, bandY } = v;
     const t = clamp01(y / pinLen);
+    cover();
     write("size", size.toFixed(1) + "px", (px) => (name!.style.fontSize = px));
-    // Resting place: baseline a little below the top of the limb, in front
-    // of the Earth. On load the name rises from behind the Earth until it
-    // stands clear on the limb, then settles down in front of it. On scroll
-    // it goes back up clear, then behind, and sets: the whole way, so that
-    // the Earth has covered every letter by SET_BY, and never less than a
-    // little over its own size.
-    const rest = heroY + (SUNK - BASELINE) * size;
-    const rise = (1 - easeOut(clamp01((time - 0.15) / (PEAK - 0.15)))) * under;
-    const set = t * t * Math.max(size * 1.05, depth / (SET_BY * SET_BY)) + (apexY - heroY);
-    // How far the name is from its place in front, back toward clear of the
-    // Earth: 1 at the top of the move, 0 at rest.
-    const clear = Math.max(1 - easeInOut((time - PEAK) / SETTLE), easeInOut(t / LIFT));
-    const y0 = rest + rise + set - clear * SUNK * size;
+    const y0 = nameTop(time, t);
     write("name", y0.toFixed(1), (px) => (name!.style.transform = `translate3d(-50%, ${px}px, 0)`));
     // Out of sight once it has set, and until the opening starts.
     write("gone", t >= 0.9995 || time <= 0 ? "hidden" : "", (value) => (name!.style.visibility = value));
     if (front) {
       // The copy in front of the Earth: the part of the name below the top
-      // of the Earth's glow, while the name is on the near side. It changes
-      // sides at the top of the move, over a moment, because the glow the
-      // feet stand in there tints them a little when they are behind it.
-      const near = Math.min(smoothstep(PEAK - 0.08, PEAK + 0.08, time), 1 - smoothstep(LIFT * 0.85, LIFT, t));
+      // of the Earth's glow, while the name is on the near side.
+      const near = nameNear(time, t);
       write("front", near > 0 ? near.toFixed(3) : "", (value) => {
         front.style.opacity = value || "0";
         front.style.visibility = value ? "" : "hidden";
@@ -475,8 +547,7 @@ export function startCoast({
     write("band", bandY === null ? "" : bandY.toFixed(0) + "px", (px) =>
       px ? heroEl!.style.setProperty("--band-y", px) : heroEl!.style.removeProperty("--band-y"),
     );
-    // The text fades in as the name rises, and out as it sets.
-    const fade = (1 - smoothstep(0.06, 0.36, t)) * smoothstep(0.5, 1.7, later);
+    const fade = wordsIn(time, t);
     write("fade", fade.toFixed(3), (value) => {
       for (const el of fading) el.style.opacity = value;
     });
@@ -489,11 +560,12 @@ export function startCoast({
   // The scene has the first screen from here, so the styles that hide it
   // until then stand down; "wait" keeps the Earth out of sight until the
   // opening starts.
-  root.dataset.scene = "wait";
+  if (late) root.dataset.late = "wait";
+  else root.dataset.scene = "wait";
   // Until then nothing on the page can be used: the styles stop it scrolling
   // and hide the bar, and inert keeps clicks, keyboard focus and screen
   // readers off it.
-  root.inert = true;
+  root.inert = !late;
   // The first section under the first screen, drawn once while the loading
   // line is up, too faint to see: a copy, since what waits to be scrolled to
   // would think it had been. The first scroll then has nothing new for the
@@ -527,28 +599,27 @@ export function startCoast({
   let loadPart = 0;
   let loadShown = 0;
   let loadRaf = 0;
-  const showLoad = () => {
+  let loadAt = 0;
+  const showLoad = (now: number) => {
     loadRaf = 0;
     // Quicker at the end: the line is on its way out by then.
-    const step = loadPart >= 1 ? 0.35 : 0.14;
-    loadShown = reduced || loadPart - loadShown < 0.004 ? loadPart : loadShown + (loadPart - loadShown) * step;
+    const left = Math.exp(-Math.min(50, now - loadAt) / (loadPart >= 1 ? LINE_RUN / 5 : 80));
+    loadAt = now;
+    loadShown = reduced || loadPart - loadShown < 0.004 ? loadPart : mix(loadPart, loadShown, left);
     drawLoad(loadShown);
     if (loadShown < loadPart) loadRaf = requestAnimationFrame(showLoad);
   };
-  // A load that has taken more than a moment shows the loading line.
-  const slow = window.setTimeout(() => (root.dataset.slow = "1"), Math.max(0, LINE_AFTER - performance.now()));
-  // Once the line has shown it is seen through: it stays up for LINE_LEAST,
-  // and long enough after the last piece to reach 100% and say so, before it
-  // goes and the Earth comes in. Shown and gone in the same moment, it read
-  // as a flicker. A load that ends just as the line starts to show doesn't
-  // wait for it.
+  // Where the opening is drawn the line is there from the start and becomes
+  // the Earth's edge (first-light.ts), so it only has to be seen to reach its
+  // end. With reduced motion it shows only when the wait is a long one, and is
+  // seen through then: it stays up for LINE_LEAST, and long enough after the
+  // last piece to reach 100% and say so. Shown and gone in the same moment, it
+  // read as a flicker. A load that ends just as it starts to show doesn't wait
+  // for it.
   const holdFor = () => {
+    if (opens) return LINE_RUN;
     const now = performance.now();
     if (now < LINE_AFTER + 100) return 0;
-    // Where the opening is drawn the line doesn't go, it becomes the Earth's
-    // edge (first-light.ts), so it only has to have been seen to reach its
-    // end.
-    if (opens) return Math.max(LINE_AFTER + 500 - now, 220);
     return Math.max(LINE_AFTER + LINE_LEAST - now, 450);
   };
   // The project screenshots keep themselves out of sight until they have
@@ -575,31 +646,47 @@ export function startCoast({
     shots,
     onLoad: (part, what) => {
       loadPart = part;
-      if (loadWhat) loadWhat.textContent = what ? "Loading " + what : "Ready";
+      if (loadWhat) reword(loadWhat, what ? "Loading " + what : "Ready");
       if (!loadRaf) loadRaf = requestAnimationFrame(showLoad);
     },
     holdFor,
     flight,
     rise,
+    late,
+    onEarth: () => {
+      if (root.dataset.late === "wait") root.dataset.late = "in";
+    },
     onBegin: (fresh) => {
       dry.remove();
       const line = root.querySelector<HTMLElement>(".scene-loading-line")?.getBoundingClientRect();
       const [left, wide] = line ? [line.left - window.innerWidth / 2, line.width] : [-130, 260];
       lineFrom = { y: line ? line.top + line.height / 2 : window.innerHeight / 2, left, right: left + wide * loadShown };
-      if (fresh) root.dataset.first = "light";
+      // (the line itself is only drawn on the first screen: see pose)
+      if (fresh) root.dataset.first = window.scrollY < 4 ? "line" : "light";
       root.dataset.scene = "on";
       root.inert = false;
     },
   });
   if (!stage) {
+    uncover();
+    dry.remove();
+    window.removeEventListener("pointermove", onPointer);
     pass?.destroy();
     renderer.dispose();
     delete root.dataset.gl;
     delete root.dataset.scene;
+    delete root.dataset.late;
     root.inert = false;
-    window.clearTimeout(slow);
+    flight?.giveUp();
     return () => {};
   }
+
+  // A phone can take the graphics chip away from a page in the background. The
+  // Earth gets its maps again then, and comes back in once it has them.
+  const onLost = () => {
+    if (root.dataset.scene === "on") root.dataset.late = "wait";
+  };
+  earth.addEventListener("webglcontextlost", onLost);
 
   const shotWatch = new MutationObserver(stage.arrived);
   shotWatch.observe(root, { subtree: true, attributes: true, attributeFilter: ["data-shot"] });
@@ -631,8 +718,10 @@ export function startCoast({
 
   return () => {
     stopped = true;
+    uncover();
     dry.remove();
     window.removeEventListener("pointermove", onPointer);
+    earth.removeEventListener("webglcontextlost", onLost);
     shotWatch.disconnect();
     pageWatch.disconnect();
     heroWatch.disconnect();
@@ -643,12 +732,11 @@ export function startCoast({
     renderer.dispose();
     delete root.dataset.scene;
     delete root.dataset.first;
+    delete root.dataset.late;
     root.inert = false;
     delete root.dataset.gl;
     if (loadFill) loadFill.style.transform = "";
     cancelAnimationFrame(loadRaf);
-    window.clearTimeout(slow);
-    delete root.dataset.slow;
     name.style.fontSize = name.style.transform = name.style.visibility = "";
     if (front) front.style.fontSize = front.style.transform = front.style.visibility = front.style.opacity = front.style.clipPath = "";
     for (const prop of ["--top-y", "--band-y"]) heroEl.style.removeProperty(prop);

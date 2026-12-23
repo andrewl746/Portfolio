@@ -56,16 +56,17 @@ export default function LivePicture({
     };
     sync.current = run;
     const coming = new IntersectionObserver(
-      ([entry]) => {
-        near = near || entry.isIntersecting;
+      (entries) => {
+        near = near || entries.some((entry) => entry.isIntersecting);
         if (near) coming.disconnect();
         run();
       },
       { rootMargin: "700px 0px" },
     );
     const looking = new IntersectionObserver(
-      ([entry]) => {
-        seen = entry.isIntersecting && entry.intersectionRatio >= 0.4;
+      (entries) => {
+        const now = entries[entries.length - 1];
+        seen = now.isIntersecting && now.intersectionRatio >= 0.4;
         run();
       },
       { threshold: [0, 0.4, 0.6] },

@@ -46,8 +46,10 @@ const float PI = 3.141592653589793, RE = 6371.0, GAIN = 2.2;
 const vec3 BLUE = vec3(0.1144, 0.3763, 1.0);
 const vec3 WARM = vec3(1.0, 0.3050, 0.1144);
 const vec3 AIRGLOW = vec3(0.3050, 1.0, 0.4020);
+const vec3 PAGE = vec3(7.0, 8.0, 13.0) / 255.0;
 vec3 lin(vec3 c){ return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 vec3 srgb(vec3 c){ c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+float sq(float x){ return x * x; } // (pow() says nothing about what is under 0)
 float max3(vec3 c){ return max(c.r, max(c.g, c.b)); }
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 // The same, run together smoothly from one square to the next.
@@ -78,7 +80,7 @@ void main(){
     float tint = smoothstep(3.0, 24.0, above);
     glow = band * (WARM * (1.0 - tint) * 0.6 + BLUE * tint)
          + (exp(-abs(ht) / 7.0) * 0.10 + exp(-abs(ht) / 40.0) * 0.035) * BLUE
-         + exp(-pow((ht - 95.0) / 5.5, 2.0)) * 0.018 * AIRGLOW;
+         + exp(-sq((ht - 95.0) / 5.5)) * 0.018 * AIRGLOW;
     if (ht < 0.0) glow *= exp(ht / 45.0);
     if (uSet.x > 0.0) {
       // 0 where the Sun goes down, less to either side. Under the limb it is
@@ -119,9 +121,10 @@ void main(){
     float inR = edge.x * edge.y * uHasRegion;
 
     // City lights, with the glow real night photos show around bright cities.
-    vec3 L0 = mix(texture(uNightG, uvG).rgb, texture(uNightR, uvR).rgb, inR);
-    vec3 L1 = mix(texture(uNightG, uvG, 1.5).rgb, texture(uNightR, uvR, 1.5).rgb, inR);
-    vec3 L2 = mix(texture(uNightG, uvG, 3.5).rgb, texture(uNightR, uvR, 3.5).rgb, inR);
+    // (From whichever of the two maps is here.)
+    vec3 L0 = mix(texture(uNightG, uvG).rgb * uHasGlobal, texture(uNightR, uvR).rgb, inR);
+    vec3 L1 = mix(texture(uNightG, uvG, 1.5).rgb * uHasGlobal, texture(uNightR, uvR, 1.5).rgb, inR);
+    vec3 L2 = mix(texture(uNightG, uvG, 3.5).rgb * uHasGlobal, texture(uNightR, uvR, 3.5).rgb, inR);
     float mu = dot(n, uSun);
     if (uWake > -0.9) {
       // From the limb toward the camera, a city at a time.
@@ -129,7 +132,7 @@ void main(){
       float own = soft(vec2(lon, lat) * 57.29578 * 3.0) * 0.17;
       float past = far - uWake - own;
       float lit = smoothstep(0.0, 0.09, past);
-      float flare = 1.0 + 1.5 * exp(-pow((past - 0.10) / 0.10, 2.0));
+      float flare = 1.0 + 1.5 * exp(-sq((past - 0.10) / 0.10));
       L0 *= lit * flare; L1 *= lit * flare; L2 *= lit * flare;
     }
     vec2 gx = dFdx(uvR), gy = dFdy(uvR);
@@ -146,7 +149,7 @@ void main(){
       }
       L2 += bloom * 0.83 * inR * uDeep;
     }
-    vec3 lights = (L0 * 1.3 + L1 * 0.5 + L2 * 0.3) * vec3(1.08, 1.02, 0.94) / GAIN * ext * uHasGlobal * (1.0 - smoothstep(-0.12, 0.02, mu));
+    vec3 lights = (L0 * 1.3 + L1 * 0.5 + L2 * 0.3) * vec3(1.08, 1.02, 0.94) / GAIN * ext * (1.0 - smoothstep(-0.12, 0.02, mu));
 
     vec3 s = texture(uBase, uvG).rgb * (0.35 + 0.65 * ext);
     // Daylight past the terminator, where the camera can see that far.
@@ -163,6 +166,8 @@ void main(){
     alpha = mix(aS, 1.0, cover);
   }
   o = vec4(col * uInk, alpha * mix(uInk, 1.0, cover)) * uFade;
+  // While it comes in it hides what is behind it already, as dark as the page.
+  if (uFade < 1.0) o += vec4(PAGE, 1.0) * (1.0 - o.a) * cover;
 }`;
 
 const UNIFORMS = [
@@ -178,9 +183,9 @@ type MapName = "uBase" | "uNightG" | "uNightR" | "uDay";
 export type Dawn = { ink: number; wake: number; bloom: number; high: number; deep?: number };
 
 export type EarthRenderer = {
-  /** False when the browser has no WebGL2 (or, started gently, turns out not to manage the Earth): the page falls back to the finale image. */
+  /** False when the browser has no WebGL2 (or, started gently, turns out not to manage the Earth), and for as long as it has taken its graphics context away and not handed one back: the page falls back to the finale image. */
   ok: boolean;
-  /** How many of its maps have arrived and gone up to the graphics chip, 0 to 1. */
+  /** How many of its maps have arrived and gone up to the graphics chip, or been given up on, 0 to 1. */
   loaded: () => number;
   /** What the first map still to come shows, in a few words, or null when all are here. */
   waitingFor: () => string | null;
@@ -205,6 +210,11 @@ const WAITS: [MapName, string][] = [
 
 const NONE: EarthRenderer = { ok: false, loaded: () => 1, waitingFor: () => null, fetched: async () => {}, resize() {}, render() {}, onchange: null, dispose() {} };
 
+/** A map that didn't come is asked for again after so long, ms, so many times. */
+const AGAIN = { after: 2000, times: 2 };
+/** With the page in sight and the graphics context gone for this long, ms, there won't be another. */
+const LOST = 3000;
+
 /** How much of a map goes up to the graphics chip at a time when it is done gently, bytes: a couple of thousandths of a second's work. */
 const STRIP = 3 << 20;
 
@@ -213,13 +223,14 @@ const STRIP = 3 << 20;
  *  up everything on the screen. It then only learns afterwards that a browser
  *  can't draw the Earth, and calls this if so. Where something else goes
  *  first, `after` says when it is done: with the connection, and then the maps
- *  are fetched one at a time, and with the graphics chip. */
-export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => void) | null = null, after: { fetch: Promise<void>; draw: Promise<void> } | null = null): EarthRenderer {
-  const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false });
+ *  are fetched one at a time until it is all over, and with the graphics chip. */
+export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => void) | null = null, after: { fetch: Promise<void>; over: Promise<void>; draw: Promise<void> } | null = null): EarthRenderer {
+  const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false });
   if (!gl) return NONE;
 
   let U = {} as Record<UniformName, WebGLUniformLocation | null>;
   let has: Record<MapName, number> = { uBase: 0, uNightG: 0, uNightR: 0, uDay: 0 };
+  let given = new Set<MapName>(); // the maps it does without
   let program: WebGLProgram | null = null;
   let buffer: WebGLBuffer | null = null;
   let textures: WebGLTexture[] = [];
@@ -227,10 +238,12 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
   let disposed = false;
   let generation = 0; // goes up when the context is rebuilt, so late map loads from before it are dropped
   let set: Promise<boolean> = Promise.resolve(true); // whether it could be set up, once that is known
+  let wide = 1; // the canvas's width on the page, px
 
-  const loaded = () => Object.values(has).reduce((sum, v) => sum + v, 0) / 4;
-  const waitingFor = () => WAITS.find(([name]) => !has[name])?.[1] ?? null;
-  const self: EarthRenderer = { ok: true, loaded, waitingFor, fetched: async () => line, resize, render, onchange: null, dispose };
+  const settled = ([name]: [MapName, string]) => has[name] > 0 || given.has(name);
+  const loaded = () => WAITS.filter(settled).length / WAITS.length;
+  const waitingFor = () => WAITS.find((map) => !settled(map))?.[1] ?? null;
+  const self: EarthRenderer = { ok: true, loaded, waitingFor, fetched: async () => void (await Promise.all(coming)), resize, render, onchange: null, dispose };
 
   function compile(type: number, src: string) {
     const s = gl!.createShader(type);
@@ -288,6 +301,7 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
   // One map after another.
   let turn: Promise<unknown> = Promise.resolve();
   let line = after?.fetch;
+  const coming: Promise<void>[] = [];
   /** The same map as `loadMap` loads, without ever holding the page or the graphics chip up. */
   async function easeIn(unit: number, name: MapName, file: string, repeat: boolean, light: boolean) {
     const g = gl!;
@@ -297,8 +311,10 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
       if (!answer.ok) throw new Error(`${file} ${answer.status}`);
       return answer.blob();
     };
-    const got = line ? line.then(get) : get();
-    if (line) line = got.then(() => {}, () => {});
+    const got = line ? Promise.race([line, after!.over]).then(get) : get();
+    const came = got.then(() => {}, () => {});
+    coming.push(came);
+    if (line) line = came;
     const map = await createImageBitmap(await got, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
     const before = turn;
     const up = (async () => {
@@ -355,6 +371,13 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
     // pictures, which the opening also waits for but nobody sees yet.
     img.fetchPriority = "high";
     img.addEventListener("load", () => window.setTimeout(send, 400), { once: true });
+    let tries = 0;
+    img.addEventListener("error", () => {
+      if (disposed || mine !== generation) return;
+      if (++tries <= AGAIN.times) return void window.setTimeout(() => (img.src = MAPS + file), AGAIN.after);
+      given.add(name);
+      self.onchange?.();
+    });
     img.src = MAPS + file;
     img.decode().then(send, () => {});
   }
@@ -379,6 +402,7 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
     const mine = ++generation;
     alive = false;
     has = { uBase: 0, uNightG: 0, uNightR: 0, uDay: 0 };
+    given = new Set();
     textures = [];
     // Bigger maps only where the screen can show them. A phone or a tablet
     // gets the small ones whatever its pixel density: a quarter of the
@@ -444,17 +468,30 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
   }
 
   // A phone can take the graphics context away while the page is in the
-  // background. Saying we'll handle it lets the browser hand one back.
+  // background. Saying we'll handle it lets the browser hand one back. Where
+  // it doesn't, the page goes on without the live Earth.
+  let missing = 0;
   const onLost = (e: Event) => {
     e.preventDefault();
     alive = false;
+    let left = LOST;
+    window.clearInterval(missing);
+    missing = window.setInterval(() => {
+      if (document.hidden || (left -= 250) > 0) return;
+      window.clearInterval(missing);
+      self.ok = false;
+      self.onchange?.();
+    }, 250);
   };
   const onRestored = () => {
+    window.clearInterval(missing);
     if (disposed) return;
-    if (setup()) self.onchange?.();
+    self.ok = setup();
+    self.onchange?.();
   };
 
   function resize(scale: number) {
+    wide = Math.max(1, canvas.clientWidth);
     const w = Math.max(1, Math.round(canvas.clientWidth * scale));
     const h = Math.max(1, Math.round(canvas.clientHeight * scale));
     if (canvas.width !== w || canvas.height !== h) {
@@ -469,7 +506,7 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
     const g = gl!;
     // Device px per CSS px, from the buffer itself, so the picture is right
     // whatever rounding sized it.
-    const k = canvas.width / Math.max(1, canvas.clientWidth);
+    const k = canvas.width / wide;
     g.uniform2f(U.uRes, canvas.width, canvas.height);
     g.uniform3fv(U.uC, cam.C);
     g.uniform3fv(U.uFwd, cam.fwd);
@@ -487,7 +524,6 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
     g.uniform1f(U.uDeep, dawn?.deep ?? 0);
     g.clearColor(0, 0, 0, 0);
     g.clear(g.COLOR_BUFFER_BIT);
-    if (fade <= 0.003) return;
     // Over the air there is nothing to draw, and while the page is read that
     // is most of the window: only the strip from there down is worked out. The
     // setting Sun's bloom reaches higher, so the opening has it all.
@@ -501,6 +537,7 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
 
   function dispose() {
     disposed = true;
+    window.clearInterval(missing);
     canvas.removeEventListener("webglcontextlost", onLost);
     canvas.removeEventListener("webglcontextrestored", onRestored);
     if (alive) {

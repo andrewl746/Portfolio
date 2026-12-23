@@ -20,7 +20,7 @@ export default async function Overview() {
       <Constellation name="cygnus" />
       <h2 className="section-title">Overview</h2>
 
-      <div className="reveal">
+      <div>
         <p className="mt-8 max-w-xl text-sm leading-relaxed text-body m-intro">
           A summary of everything I’ve worked on.
         </p>

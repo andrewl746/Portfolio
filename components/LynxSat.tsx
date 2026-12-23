@@ -62,27 +62,45 @@ export default function LynxSat() {
     // built once the opening is over, which doesn't wait for it then.
     const filmed = theFlight.holds;
     if (filmed) settle("ready");
+    let build = () => {};
     (filmed ? theFlight.whenPage().then((page) => page?.fetched) : Promise.resolve())
       .then(() => import("@/lib/lynxsat/testbed"))
       .then(({ startTestbed }) => {
         if (gone) return;
-        stop = startTestbed({
-          stage,
-          demo,
-          openedAt: () => openedAt,
-          after: filmed ? opening : undefined,
-          onSettled: (started) => settle(started ? "ready" : "failed"),
-        });
+        build = () => {
+          stop = startTestbed({
+            stage,
+            demo,
+            openedAt: () => openedAt,
+            after: filmed ? opening : undefined,
+            onSettled: (started) => settle(started ? "ready" : "failed"),
+          });
+        };
+        build();
       })
       .catch((err) => {
         console.error("LynxSat's model could not be loaded.", err);
         settle("failed");
       });
 
+    // A phone can take the graphics chip away from a page in the background.
+    // The still stands in again then, and once the chip is back the model is
+    // built anew. (It is only given back to a page that says it can go on.)
+    const canvas = stage.querySelector("canvas");
+    const onLost = (e: Event) => {
+      e.preventDefault();
+      stop?.();
+    };
+    const onRestored = () => build();
+    canvas?.addEventListener("webglcontextlost", onLost);
+    canvas?.addEventListener("webglcontextrestored", onRestored);
+
     return () => {
       gone = true;
       window.clearTimeout(cap);
       sceneWatch.disconnect();
+      canvas?.removeEventListener("webglcontextlost", onLost);
+      canvas?.removeEventListener("webglcontextrestored", onRestored);
       stop?.();
       stage.dataset.shot = "wait";
     };
@@ -101,8 +119,8 @@ export default function LynxSat() {
 
     stage.dataset.lock = "armed";
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return;
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
         observer.disconnect();
         stage.dataset.lock = "on";
       },

@@ -12,13 +12,13 @@ export default function Contact() {
     <section id="contact" className="section">
       <Constellation name="gemini" />
       <h2 className="section-title">Contact</h2>
-      <div className="reveal">
+      <div>
         <p className="mt-6 max-w-[40rem] font-serif text-2xl leading-snug text-primary">
           Looking for a Summer 2027 co-op. If you’re building something interesting, I’d love to
           hear from you.
         </p>
       </div>
-      <div className="reveal">
+      <div>
         {/* Ranked by how to reach me: ways to message first (email, then
             LinkedIn, then X), then places to look (GitHub, resume). */}
         <div data-scene="contact-last" className="mt-8 flex flex-wrap items-center gap-6 text-sm">

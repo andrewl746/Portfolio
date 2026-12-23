@@ -64,7 +64,7 @@ export function centreFor(C: Vec3, fwd: Vec3, roll: number, f: number, ax: numbe
 }
 
 /** Where the top of the limb lands for a camera. */
-export function limbApex(cam: Camera): [number, number] {
+function limbApex(cam: Camera): [number, number] {
   const t = Math.tan(limbAngle(cam.C, cam.fwd)) * cam.f;
   return [cam.cx + t * Math.sin(cam.roll), cam.cy - t * Math.cos(cam.roll)];
 }
@@ -87,14 +87,18 @@ export function skyline(cam: Camera, km: number) {
   return cam.cy - Math.tan(up) * cam.f;
 }
 
-/** The Contact finale's render for a window: the wide one on landscape
- *  screens, the tall one on portrait ones (as the image's CSS picks them). */
-export const finaleFrame = (W: number, H: number): EarthFrame => (W > H ? EARTH_DESKTOP : EARTH_MOBILE);
+/** The Contact finale's render for the window: the wide one on landscape
+ *  screens, the tall one on portrait ones. It is asked just as the image's own
+ *  styles ask (globals.css, components/EarthScene.tsx). On a window that is
+ *  nearly square its size alone could say the other one, since a phone's
+ *  toolbars count there and not here. */
+const landscape = typeof window === "undefined" ? null : window.matchMedia("(orientation: landscape)");
+export const finaleFrame = (): EarthFrame => (landscape?.matches ? EARTH_DESKTOP : EARTH_MOBILE);
 
 /** The finale's camera for a window: its frame is as wide as the screen and
  *  stands on the bottom edge. */
 export function finalePose(W: number, H: number): Pose {
-  const fr = finaleFrame(W, H);
+  const fr = finaleFrame();
   const k = W / fr.width;
   const cam = camera(
     fr.camera.position,
@@ -170,6 +174,13 @@ export function overEarth(cam: Camera, p: Vec3) {
   const b = dot(cam.C, v) / len(v);
   const r = RE + AIR_TOP;
   return b < 0 && b * b - (dot(cam.C, cam.C) - r * r) > 0;
+}
+
+/** Is it the Earth that is seen at this place in the window? */
+export function onEarth(pose: Pose, x: number, y: number) {
+  const cam = camera(pose.C, pose.fwd, pose.roll, pose.f, ...centreFor(pose.C, pose.fwd, pose.roll, pose.f, ...pose.apex));
+  const b = dot(cam.C, unit(add(add(scale(cam.fwd, cam.f), cam.right, x - cam.cx), cam.up, cam.cy - y)));
+  return b < 0 && b * b > dot(cam.C, cam.C) - RE * RE;
 }
 
 /** How far below its top the limb has dropped, dx px to the side of it, for a

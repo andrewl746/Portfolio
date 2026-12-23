@@ -1,21 +1,18 @@
-// The name comes up over the end of the film, just as the camera arrives. The
-// page it belongs to is still asleep then (reel.ts), so this is a copy of it:
-// the same letters, as large and in the same place, on the same way up from
-// behind the Earth's edge (place, lib/earth/coast.ts). The Earth here is the
-// film's. What is behind it is cut away along its edge, and what is behind the
-// glow over that shows through it as much as the Earth's own drawing has it
-// (renderer.ts).
+// The name comes up over the end of the film, just as the camera arrives, and
+// the words and the bar come in with it. The page they belong to is still
+// asleep then (reel.ts), so these are copies of them: the same letters, as
+// large and in the same place, by the same timing as when the page opens by
+// itself (nameTop, wordsIn, lib/earth/coast.ts). The Earth here is the film's.
+// On the way up what is behind it is cut away along its edge, and what is
+// behind the glow over that shows through it as much as the Earth's own drawing
+// has it (renderer.ts). Then the name settles down in front of it.
 //
-// The browser moves it by itself, so nothing the page does can hold it up. It
-// hangs at the top of its move while the page wakes up behind it, and the
-// page's own name takes over from there, in the same place.
+// The browser moves all this by itself, so nothing the page does can hold it
+// up. Once it is at rest the page wakes up behind it and takes its place.
 
 import { FROM, type Rise } from "./gate";
 
-/** Its way up, s: as coast.ts has it (PEAK). */
-const WAIT = 0.15;
-const CLIMB = 1.15;
-/** The flight's clock as it sets off, s: the first letters show as the camera stops, which to the eye is at 8.35. */
+/** The flight's clock as the opening's starts, s: the first letters show as the camera stops, which to the eye is at 8.35. */
 export const SETS_OFF = 8.1;
 /** The camera is still gliding to its stop until then, and the Earth's edge with it: where that is at a moment of the flight, against where it ends, in widths of the window. (The same in every film.) */
 const GLIDE: [number, number][] = [[8.1, -0.0815], [8.15, -0.0567], [8.2, -0.036], [8.25, -0.0197], [8.3, -0.009], [8.325, -0.0058], [8.35, -0.0044], [8.4, -0.0033], [8.5, -0.0015], [8.6, -0.0004], [8.7, 0]];
@@ -49,52 +46,96 @@ function sky({ edge, drop, km }: Rise, left: number, top: number, wide: number, 
   return c.toDataURL();
 }
 
-/** Puts it where it will come up from, out of sight. Returns what sends it off: it goes by the film's clock, and says when it would have set off by the page's, ms. */
-export async function bringUp(host: HTMLElement, rise: () => Rise): Promise<() => number> {
+/** Pictures a second that the moves are worked out for ahead of time. */
+const RATE = 60;
+/** When the bar comes in, s of the opening, and how long it takes: as it has it on the page, or as soon after that as the film is done with the top of the window. */
+const BAR = { at: 0, takes: 0.3 };
+/** Too faint to see, but drawn, so that nothing has to be when its time comes. */
+const FAINT = 0.004;
+
+/** Puts them where they will come in, out of sight. Returns what sends them off: they go by the film's clock, and it says when they would have set off by the page's, ms, and how long they take to come to rest, ms. */
+export async function bringUp(host: HTMLElement, rise: () => Rise): Promise<() => { named: number; rests: number }> {
   const box = host.querySelector<HTMLElement>(".intro-rise")!;
   const name = box.querySelector<HTMLElement>("p")!;
-  let gone = false;
-  let from = "";
-  let to = "";
+  const video = host.querySelector("video")!;
+  const coast = document.querySelector(".coast")!;
+  let r = rise();
+  // The part of the name that comes in front of the Earth, the words and the bar.
+  const front = document.createElement("div");
+  front.className = "intro-front";
+  const feet = front.appendChild(name.cloneNode(true) as HTMLElement);
+  const hero = coast.querySelector(".hero")!.cloneNode(true) as HTMLElement;
+  hero.classList.remove("gone");
+  const bar = coast.querySelector(":scope > .topbar")!.cloneNode(true) as HTMLElement;
+  const first = document.createElement("div");
+  first.className = "intro-first";
+  first.inert = true;
+  first.append(front, hero, bar);
+  const words = [...hero.children] as HTMLElement[];
+  for (const el of [front, bar, ...words]) el.style.opacity = `${FAINT}`;
+
+  let left = 0;
+  const across = (down: number) => `translate3d(${left}px, ${down.toFixed(2)}px, 0)`; // (px both ways: moves by a share of its own width wouldn't be the browser's alone)
   const lay = () => {
-    const r = rise();
-    name.style.fontSize = `${r.size.toFixed(1)}px`;
+    name.style.fontSize = feet.style.fontSize = `${r.size.toFixed(1)}px`;
     const { width } = name.getBoundingClientRect();
+    left = -width / 2;
     // The picture goes round the letters, on whole pixels of the screen.
     const whole = (px: number) => Math.round(px * window.devicePixelRatio) / window.devicePixelRatio;
-    const [x, y] = [whole((host.clientWidth - width) / 2 - 4), whole(r.top)];
+    const [x, y] = [whole((host.clientWidth - width) / 2 - 4), whole(r.top(r.peak))];
     const [wide, high] = [whole(width + 8), whole(r.edge[1] + r.drop(width / 2) + 3 - y)];
     box.style.height = `${y + high}px`;
     box.style.maskPosition = box.style.webkitMaskPosition = `${x}px ${y}px`;
     box.style.maskSize = box.style.webkitMaskSize = `${wide}px ${high}px`;
-    // (px across as well: moves by a share of its own width wouldn't be the browser's alone)
-    const at = (down: number) => `translate3d(${-width / 2}px, ${(r.top + down).toFixed(1)}px, 0)`;
-    [from, to] = [at(r.under), at(0)];
-    name.style.transform = from;
+    front.style.top = `${r.line}px`;
+    name.style.transform = across(r.top(0));
+    feet.style.transform = across(r.top(0) - r.line);
     return sky(r, x, y, wide, high);
   };
   const cut = async () => {
     const picture = new Image();
     picture.src = lay();
-    await picture.decode();
+    // (a browser that never says so has had long enough)
+    await Promise.race([picture.decode(), new Promise((done) => window.setTimeout(done, 400))]);
     box.style.maskImage = box.style.webkitMaskImage = `url(${picture.src})`;
   };
   await cut();
+  host.append(first);
   host.dataset.name = "";
-  // A window that changes size on the way has it where it would be by now.
+
+  /** When they set off by the page's clock, ms. */
+  let named = 0;
+  const since = () => (FROM + video.currentTime - SETS_OFF) * 1000;
+  let sent: Animation[] = [];
+  const send = () => {
+    for (const a of sent) a.cancel();
+    const steps = Math.ceil(r.rests * RATE);
+    const go = (el: HTMLElement, at: (time: number) => Keyframe) =>
+      el.animate(Array.from({ length: steps + 1 }, (_, i) => at((i / steps) * r.rests)), { duration: r.rests * 1000, fill: "both" });
+    sent = [
+      go(name, (time) => ({ transform: across(r.top(time)) })),
+      go(feet, (time) => ({ transform: across(r.top(time) - r.line) })),
+      go(front, (time) => ({ opacity: Math.max(FAINT, r.near(time)) })),
+      ...words.map((el) => go(el, (time) => ({ opacity: Math.max(FAINT, r.words(time)) }))),
+      bar.animate([{ opacity: FAINT }, { opacity: 1 }], { delay: BAR.at * 1000, duration: BAR.takes * 1000, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "both" }),
+    ];
+    for (const a of sent) a.currentTime = performance.now() - named;
+  };
+  // In a window that changes size on the way they are laid out again, and go on from where they are.
+  let shape = `${window.innerWidth} ${host.clientHeight}`;
   const again = () => {
     if (host.dataset.name === undefined) return window.removeEventListener("resize", again);
-    void cut().then(() => {
-      if (!gone) return;
-      for (const a of name.getAnimations()) a.cancel();
-      name.style.transform = to;
-    });
+    const now = `${window.innerWidth} ${host.clientHeight}`;
+    if (now === shape) return;
+    shape = now;
+    r = rise();
+    const laid = coast.querySelector<HTMLElement>(".hero")!.style;
+    for (const p of ["--top-y", "--band-y"]) hero.style.setProperty(p, laid.getPropertyValue(p));
+    void cut().then(() => named && send());
   };
   window.addEventListener("resize", again);
   return () => {
-    gone = true;
-    const video = host.querySelector("video")!;
-    const since = () => (FROM + video.currentTime - SETS_OFF) * 1000;
+    named = performance.now() - since();
     const lasts = GLIDE[GLIDE.length - 1][0] - SETS_OFF;
     const glide = GLIDE.map(([t, by]) => ({ offset: (t - SETS_OFF) / lasts, transform: `translate3d(0, ${(by * window.innerWidth).toFixed(2)}px, 0)` }));
     const edge = box.animate(glide, { duration: lasts * 1000, fill: "both" });
@@ -107,8 +148,7 @@ export async function bringUp(host: HTMLElement, rise: () => Rise): Promise<() =
     video.onplaying = () => {
       edge.startTime = Number(document.timeline.currentTime) - since();
     };
-    const up = name.animate([{ transform: from }, { transform: to }], { delay: WAIT * 1000, duration: CLIMB * 1000, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "both" });
-    up.currentTime = since();
-    return performance.now() - since();
+    send();
+    return { named, rests: r.rests * 1000 };
   };
 }

@@ -179,7 +179,7 @@ export default async function Projects() {
     <section id="projects" className="section">
       <Constellation name="orion" />
       <h2 className="section-title">Projects</h2>
-      <div className="reveal">
+      <div>
         <p className="mt-8 max-w-xl text-sm leading-relaxed text-body m-intro">
           {figures(
             "Featured tools I’ve built to solve real problems, from mapping huge codebases to scheduling a 60+ member team.",
@@ -191,7 +191,7 @@ export default async function Projects() {
             screenshot would, with a small demo under it. It is taller than
             the other rows on some screens, and the scene leaves it out when
             it measures them (no data-scene). */}
-        <div className="reveal m-testbed-wrap">
+        <div>
           <div
             id="lynxsat"
             className="project m-testbed border-t border-white/8 py-7 pl-5 border-l-2 border-l-ember/35"
@@ -200,11 +200,11 @@ export default async function Projects() {
             <LynxSat />
           </div>
         </div>
-        <div className="reveal">
+        <div>
           <Row p={flagship} id="nebulosity" current />
         </div>
         {PROJECTS.map((p) => (
-          <div key={p.name} className="reveal">
+          <div key={p.name}>
             <Row p={p} id={p.name.toLowerCase()} />
           </div>
         ))}

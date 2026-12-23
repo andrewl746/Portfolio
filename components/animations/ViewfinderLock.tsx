@@ -34,8 +34,8 @@ export default function ViewfinderLock({
     // Armed: the brackets wait, hidden, just outside the frame.
     node.dataset.lock = "armed";
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return;
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
         node.dataset.lock = "on";
         observer.disconnect();
       },

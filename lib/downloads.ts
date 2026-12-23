@@ -13,8 +13,8 @@ const EXTENSION = { publisher: "andrewl746", name: "nebulosity-vscode" };
 // Before the npm package was first published (27 Oct 2026).
 const NPM_SINCE = "2026-10-01";
 
-// Counted by hand on 17 Nov 2026.
-const LAST_KNOWN = { npm: 827, openVsx: 596, marketplace: 120 };
+// Counted by hand on 22 Dec 2026.
+const LAST_KNOWN = { npm: 1049, openVsx: 728, marketplace: 157 };
 
 async function getJson(url: string, init?: RequestInit): Promise<unknown> {
   const res = await fetch(url, {
@@ -55,7 +55,9 @@ async function openVsxDownloads(): Promise<number> {
   return count(body.downloadCount);
 }
 
-// The VS Code Marketplace's public query API, the one its own tools use.
+// The VS Code Marketplace's public query API, the one its own tools use. It
+// keeps two counts, installs from inside VS Code and downloads of the file,
+// and for an extension this small the first can stay near nothing.
 async function marketplaceDownloads(): Promise<number> {
   const body = (await getJson(
     "https://marketplace.visualstudio.com/_apis/public/gallery/extensionquery",
@@ -74,8 +76,8 @@ async function marketplaceDownloads(): Promise<number> {
     results?: { extensions?: { statistics?: { statisticName: string; value: number }[] }[] }[];
   };
   const stats = body.results?.[0]?.extensions?.[0]?.statistics ?? [];
-  const stat = stats.find((s) => s.statisticName === "install") ?? stats.find((s) => s.statisticName === "downloadCount");
-  return count(stat?.value);
+  const counts = stats.filter((s) => s.statisticName === "install" || s.statisticName === "downloadCount").map((s) => count(s.value));
+  return count(counts.length ? Math.max(...counts) : undefined);
 }
 
 /** Total downloads across npm, the VS Code Marketplace, and Open VSX. */

@@ -20,7 +20,7 @@ type ConstellationData = {
 
 // One figure for each section, in this order: Overview, About, Projects,
 // Experience, Awards, Contact.
-export const CONSTELLATIONS: Record<ConstellationName, ConstellationData> = {
+const CONSTELLATIONS: Record<ConstellationName, ConstellationData> = {
   // Cygnus, dot for dot from NOIRLab's own pattern for it (10 stars, north
   // up): the swan's body runs from Deneb, the largest, at the tail through Sadr
   // at the breast and down the long neck to Albireo at the beak. Each wing is a
@@ -262,7 +262,7 @@ function outline(points: Point[]): Point[] {
   return [...half(pts), ...half(pts.reverse())];
 }
 
-export type Placed = {
+type Placed = {
   stars: [number, number, number][];
   edges: [number, number][];
   /** The frame the figure is drawn in (the SVG's viewBox), fitted round it. */

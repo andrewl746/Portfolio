@@ -132,11 +132,19 @@ export function startTestbed({
     kept.delete(thing);
     thing.dispose();
   };
-  // A push asked for before there is a model to push is kept for it.
-  let early = false;
-  const onEarly = () => (early = true);
+  // What is pressed before there is a model to do it is kept for it.
+  const early = { push: false, on: true };
+  const onEarly = () => (early.push = true);
+  const onEarlySwitch = () => {
+    early.on = !early.on;
+    toggle.setAttribute("aria-checked", String(early.on));
+  };
   pushBtn.addEventListener("click", onEarly);
-  undo.push(() => pushBtn.removeEventListener("click", onEarly));
+  toggle.addEventListener("click", onEarlySwitch);
+  undo.push(() => {
+    pushBtn.removeEventListener("click", onEarly);
+    toggle.removeEventListener("click", onEarlySwitch);
+  });
   const before = ending.get(canvas);
   let over = () => {};
   ending.set(canvas, new Promise<void>((resolve) => (over = resolve)));
@@ -441,6 +449,7 @@ export function startTestbed({
       wake();
     };
     pushBtn.removeEventListener("click", onEarly);
+    toggle.removeEventListener("click", onEarlySwitch);
     pushBtn.addEventListener("click", onPush);
     toggle.addEventListener("click", onSwitch);
     const first = { off: offEl.textContent, wheel: wheelEl.textContent, say: say.textContent };
@@ -558,8 +567,8 @@ export function startTestbed({
 
     // It runs only while it can be seen, or is about to be.
     const sight = new IntersectionObserver(
-      ([entry]) => {
-        visible = entry.isIntersecting;
+      (entries) => {
+        visible = entries[entries.length - 1].isIntersecting;
         last = 0;
         if (visible) kick();
       },
@@ -604,7 +613,8 @@ export function startTestbed({
       stage.classList.remove("m-held");
     });
     live = true;
-    if (early) onPush();
+    if (!early.on) onSwitch();
+    if (early.push) onPush();
     return true;
   };
 

@@ -16,9 +16,14 @@ const fraunces = Fraunces({
   style: ["normal", "italic"],
 });
 
+// On a slow connection the loading line's first words are up before their font
+// is, so what stands in for it is a monospace too, and not Next's own choice,
+// Arial.
 const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jbmono",
   subsets: ["latin"],
+  adjustFontFallback: false,
+  fallback: ["ui-monospace", "Menlo", "Cascadia Mono", "Consolas", "Roboto Mono", "monospace"],
 });
 
 // Phones tint their address/status bar with theme-color, so it blends into

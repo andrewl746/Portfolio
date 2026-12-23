@@ -6,8 +6,8 @@ import { startCoast } from "@/lib/earth/coast";
 import { theFlight } from "@/lib/intro/gate";
 
 // Landscape screens get the wide finale render; portrait ones (phones,
-// portrait tablets) get the tall one. Keep in sync with the .scene-plate
-// rules in globals.css and finaleFrame() in lib/earth/view.ts.
+// portrait tablets) get the tall one. The .scene-plate rules in globals.css
+// and finaleFrame() in lib/earth/view.ts ask the same.
 const WIDE = "(orientation: landscape)";
 const LAYERS = ["surface", "lights", "atmosphere"] as const;
 

@@ -1,9 +1,9 @@
 // Where the film that opens the page and the page itself meet. The film
 // (reel.ts) is a flight from a desk in Toronto up to the first screen's own
 // view of the Earth. The page gets ready behind it, and where it would start
-// it says so instead. The name comes up over the end of the film, and as it
-// hangs at the top of its move the page takes its place behind the last
-// picture. Then that goes, and the rest of the first screen comes in.
+// it says so instead. The name and the words come in over the end of the film,
+// and once they are at rest the page takes its place behind the last picture.
+// Then that goes, and what is over it with it.
 //
 // The page can always go on without it. If the film is skipped, or can't be
 // shown as it should be, the page starts the way it does for a visitor who
@@ -23,13 +23,19 @@ type State =
 /** The first screen's camera: where the flight ends. */
 export type End = { C: Vec3; fwd: Vec3; f: number; cx: number; cy: number };
 
-/** The name's way up from behind the Earth, as the page has it (lib/earth/coast.ts), px of the window. */
+/** How the name comes up from behind the Earth, and the words with it, as the page has it (lib/earth/coast.ts): px of the window, and seconds of the opening. */
 export type Rise = {
   /** How large its letters are. */
   size: number;
-  /** Where the top of its box is at the top of its move, and how far under that it sets off. */
-  top: number;
-  under: number;
+  /** At a moment: where the top of its box is, how much of its feet is in front of the Earth, and how strongly the words show. */
+  top: (time: number) => number;
+  near: (time: number) => number;
+  words: (time: number) => number;
+  /** When it is at the top of its move, and when all of it is at rest. */
+  peak: number;
+  rests: number;
+  /** What of it is lower than this can be in front of the Earth. */
+  line: number;
   /** The highest point of the Earth's edge, and how much lower that is so far out to either side. */
   edge: [number, number];
   drop: (out: number) => number;
@@ -68,8 +74,9 @@ declare global {
   }
 }
 
-/** The longest anyone is kept waiting for the film to start, ms of looking at its first picture. */
+/** The longest anyone is kept waiting for the film to start, ms of looking at its first picture. And at one it stands still on later, its last one most of all: the page has taken its place long before that, unless something has gone wrong (HOLD_MOST, lib/earth/stage.ts). */
 const MOST = 5000;
+const LATE = 12000;
 /** Once it has come in this far ahead of what is showing there is room on the line for other files, s, but not in its first moments, s. */
 const AHEAD = 3;
 const ALONE = 1.2;
@@ -157,7 +164,12 @@ export class Flight {
       const got = buffered.length ? buffered.end(buffered.length - 1) : 0;
       return !ended && (currentTime < ALONE || ((all || got - currentTime < AHEAD) && !(got > duration - 0.2)));
     };
-    while (wait()) await new Promise((done) => window.setTimeout(done, 100));
+    while (wait()) await new Promise<void>((done) => (this.told.push(done), window.setTimeout(done, 100)));
+  }
+
+  /** It has come down, or is called off: the page has the line to itself. At once where there is none. */
+  async whenOver() {
+    while (this.holds) await new Promise<void>((done) => this.told.push(done));
   }
 
   /** And it has the graphics chip to itself until it has come to rest, or, called off, until it has faded: this resolves then, for all that would have made it stumble. At once where there is none. */
@@ -197,6 +209,7 @@ export class Flight {
     if (!this.holds) return;
     this.covered = true;
     this.state = "land";
+    this.tell();
   }
 
   /** No film, or no more of it: the page starts as soon as it can. */
@@ -213,7 +226,7 @@ export class Flight {
   /** Takes the film off the screen, at once or in a moment. */
   clear(slowly: boolean) {
     const h = document.documentElement.classList;
-    const all = ["m-flight", "m-rolling", "m-rest", "m-up", "m-flight-out"];
+    const all = ["m-flight", "m-rolling", "m-rest", "m-flight-out"];
     if (!slowly) return h.remove(...all);
     h.add("m-flight-out");
     this.faded = new Promise((done) =>
@@ -228,18 +241,23 @@ export class Flight {
     this.told.splice(0).forEach((done) => done());
   }
 
-  /** Nobody is kept waiting for long. Only time spent looking at it counts, and none of it once the film is running. */
+  /** Nobody is kept waiting for long. Only time spent looking at it counts, and none of it while the film is running. (No look takes longer than a quarter of a second: a page that was asleep had nobody before it.) */
   private patience() {
+    const video = document.querySelector<HTMLVideoElement>(".intro video");
+    const runs = () => document.documentElement.classList.contains("m-rolling");
     let was = performance.now();
     let hidden = document.hidden;
-    let all = hidden ? 0 : was;
+    let at = video?.currentTime ?? 0;
+    let [first, later] = [hidden || runs() ? 0 : was, 0];
     const look = () => {
       if (!this.holds) return;
       const now = performance.now();
-      if (!hidden && !document.hidden && !document.documentElement.classList.contains("m-rolling")) all += now - was;
-      was = now;
-      hidden = document.hidden;
-      if (all > MOST) return this.giveUp();
+      const t = video?.currentTime ?? 0;
+      const seen = hidden || document.hidden ? 0 : Math.min(now - was, 250);
+      if (!runs()) first += seen;
+      else later = t === at ? later + seen : 0;
+      [was, hidden, at] = [now, document.hidden, t];
+      if (first > MOST || later > LATE) return this.giveUp();
       window.setTimeout(look, 200);
     };
     window.setTimeout(look, 200);

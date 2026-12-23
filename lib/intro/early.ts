@@ -38,15 +38,17 @@ const films = [FILMS.tall, FILMS.square, FILMS.wide].map(({ tag, W, H, dense, co
   },
 }));
 
-/** When the page goes out of sight it writes down the time (intro-away), and it crosses that out when it is looked at again, left, or reloaded by hand. A page the browser lets go of isn't told, so there the time is still written down when it loads again. */
+/** When the page goes out of sight it writes down the time (intro-away), and it crosses that out when it is looked at again, left, or reloaded by hand. A page the browser lets go of isn't told, so there the time is still written down when it loads again. And it writes down where on it that was (intro-place), so that a return with the back button, or to a page that was let go of, opens there (lib/loading-lock.ts). */
 export const EARLY = `(function(){
 var h=document.documentElement.classList,c=navigator.connection||{},can=navigator.mediaCapabilities,w=window,
 is=function(q){return matchMedia(q).matches},shape=${JSON.stringify(films)}[is("(orientation: portrait)")?0:is("(min-aspect-ratio: 7/5)")?2:1],
 nav=(performance.getEntriesByType("navigation")[0]||{}).type,away,
-put=function(t){try{sessionStorage.setItem("intro-away",t)}catch(e){}},look=function(){put(document.hidden?Date.now():"")};
-try{away=Date.now()-sessionStorage.getItem("intro-away")<18e5}catch(e){}
-put("");document.addEventListener("visibilitychange",look);
-addEventListener("pagehide",function(){document.removeEventListener("visibilitychange",look);put("")});
+put=function(k,t){try{sessionStorage.setItem("intro-"+k,t)}catch(e){}},keep=function(){put("place",[Math.round(scrollY),innerWidth,location.hash])},
+look=function(){if(document.hidden)keep();put("away",document.hidden?Date.now():"")},place;
+try{away=Date.now()-sessionStorage.getItem("intro-away")<18e5;place=sessionStorage.getItem("intro-place").split(",")}catch(e){}
+if(place&&(nav==="back_forward"||nav==="reload"&&away)&&place[1]==innerWidth&&place[2]===location.hash)w.introPlace=+place[0];
+put("away","");document.addEventListener("visibilitychange",look);
+addEventListener("pagehide",function(){document.removeEventListener("visibilitychange",look);keep();put("away","")});
 addEventListener("pageshow",function(){document.addEventListener("visibilitychange",look)});
 if(nav==="back_forward"||(nav==="reload"?away:location.hash.length>1)||c.saveData||/2g/.test(c.effectiveType)||c.effectiveType==="3g"&&!(c.downlink>4)||
 is("not all and (-webkit-video-playable-inline)")||is("(prefers-reduced-motion: reduce)")||!w.WebGL2RenderingContext)return;
@@ -62,12 +64,12 @@ setTimeout(function(){if(!me.up&&!h.contains("m-rolling"))me.fail()},4000);setTi
 document.addEventListener("click",function(e){if(e.target.closest(".intro-skip"))me.fail()});
 })()`;
 
-/** The next ones, right after what they are about: they start the film. It starts once enough of it is there to run to the end without a stop. Chrome and those like it say when that is. Firefox is slow to, so there it goes by how fast the film is coming in. An iPhone fetches hardly any of it before it is told to play, so Safari is told to at once. */
+/** The next ones, right after what they are about: they start the film, and let go of it. While it fades its last picture has to stay, so where it was still coming in that is kept as a picture and the rest is not fetched. It starts once enough of it is there to run to the end without a stop. Chrome and those like it say when that is. Firefox is slow to, so there it goes by how fast the film is coming in. An iPhone fetches hardly any of it before it is told to play, so Safari is told to at once. */
 export const ROLL = `(function(){
 var me=window.intro;if(!me)return;
 var h=document.documentElement.classList,host=document.querySelector(".intro"),v=host.querySelector("video"),
 go=function(){var p=h.contains("m-flight")&&v.play();if(p)p.catch(function(e){if(e.name==="NotAllowedError")me.fail()})},
-at=function(){var t=v.currentTime+${FROM},p=t<1.9?"desk":t<5.8?"street":t<7.6?"sky":"earth";if(v.currentTime>0&&host.dataset.part!==p)host.dataset.part=p},
+at=function(){var t=v.currentTime+${FROM},p=t<1.9?"desk":t<5.8?"street":t<7.5?"sky":"earth";if(v.currentTime>0&&host.dataset.part!==p)host.dataset.part=p},
 see=function(){v.requestVideoFrameCallback(function(n,m){if(m.mediaTime>0)h.add("m-rolling");else see()})},
 start=function(){
 if(!h.contains("m-flight"))return;
@@ -78,7 +80,12 @@ if(navigator.connection)return v.addEventListener("canplaythrough",go,{once:true
 var ask=setInterval(function(){
 var b=v.buffered,got=b.length?b.end(0):0,ok=v.readyState>3||got>=1&&got>=1.35*(performance.now()-me.asked)/1000;
 if(ok)go();if(ok||!v.getAttribute("src"))clearInterval(ask)},50)};
-me.drop=function(){v.autoplay=false;v.pause();setTimeout(function(){v.removeAttribute("src");v.load()},600)};
+me.drop=function(){
+var b=v.buffered,go=function(){v.removeAttribute("src");v.load()},c;
+v.autoplay=false;v.pause();
+if(!h.contains("m-rolling"))return go();
+if(b.length&&b.end(b.length-1)>v.duration-.3)return setTimeout(go,600);
+setTimeout(function(){try{c=document.createElement("canvas");c.width=v.videoWidth;c.height=v.videoHeight;c.getContext("2d").drawImage(v,0,0);v.after(c);setTimeout(function(){c.remove()},600);go()}catch(e){setTimeout(go,600)}},50)};
 if(/winter|christmas|lunar|spring/.test(me.film))host.dataset.pale="";
 v.addEventListener("timeupdate",at);
 v.addEventListener("error",function(){if(v.getAttribute("src"))me.fail()});

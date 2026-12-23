@@ -14,7 +14,7 @@ export default function Experience() {
       <Constellation name="canisMajor" />
       <h2 className="section-title">Experience</h2>
 
-      <div className="reveal">
+      <div>
         <p className="mt-8 max-w-xl text-sm leading-relaxed text-body m-intro">
           Where I work, have worked, and led.
         </p>
@@ -22,7 +22,7 @@ export default function Experience() {
 
       <div className="mt-10 space-y-12">
         {EXPERIENCE.map((e) => (
-          <div key={e.org} className="reveal" data-org={e.org} id={slug(e.org)}>
+          <div key={e.org} data-org={e.org} id={slug(e.org)}>
             <div
               className={`grid gap-2 sm:grid-cols-[200px_minmax(0,1fr)] sm:gap-8 m-job${
                 /present/i.test(e.period) ? " m-now" : ""

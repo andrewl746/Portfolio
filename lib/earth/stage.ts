@@ -23,7 +23,7 @@ import {
   ring,
   type Ring,
 } from "./satellites";
-import { LEAD_IN, drawFirstLight, type FirstLight } from "./first-light";
+import { LANDED, LEAD_IN, drawFirstLight, type FirstLight } from "./first-light";
 import { camera, centreFor, finaleFrame, finalePose, type Pose } from "./view";
 import type { Flight, Rise } from "@/lib/intro/gate";
 
@@ -39,6 +39,8 @@ const GLINT_REST = 3;
 /** Three more shells that fade in while reading: OneWeb's near-polar one, a
  *  sun-synchronous one, and Starlink's 70° one. */
 const SHELLS: Ring[] = [ring(1200, 87.9, -58), ring(560, 97.6, -104), ring(570, 70, -132)];
+/** Zoomed in with two fingers, some browsers give the size of what is on show as the window's. */
+const zoomed = () => (window.visualViewport?.scale ?? 1) > 1.01;
 /** With reduced motion nothing moves by itself: the scene holds this moment. */
 const STILL_TIME = 7;
 const TURN = Math.PI * 2;
@@ -60,6 +62,8 @@ const NEXT_AFTER = 5;
 const HOLD_MOST = 10000;
 const HOLD_STUCK = 4000;
 const EARTH_IN = 450;
+/** Where the page has been on show without the scene for a while, this much of the opening is over, s: all of it. */
+const LONG_OPEN = 10;
 /** Everything can be there while the browser is still behind with drawing it, most of all where a film that was called off has only just made way for the page, and the opening's first moments would be missed. It starts once so many frames in a row took no longer than this, ms, or this long after it could have at the most, ms. */
 const STEADY = { frames: 3, each: 40, most: 500 };
 /** How much of the loading line each of those is, roughly as the bytes go:
@@ -81,13 +85,13 @@ const RISE_AFTER = 1.1;
  *  first flash later. Landscape screens keep the orbits as they are. */
 const ORBIT_TURN = -0.238;
 
-/** Where the film that opens the page has brought the name up over its own end
- *  (lib/intro/rise.ts), the page's own takes over from there, this far into its
- *  move, in seconds: all but at the top of it, and there by the time it is the
- *  one in sight. The rest of the first screen comes in from that moment on, as
- *  if this far into the opening, and a little quicker. */
-const NAMED = 1;
-const REST = { from: 0.5, pace: 1.4 };
+/** Where the page opens on its film, the name and the words come in over the
+ *  end of that (lib/intro/rise.ts), and the page takes its place under them
+ *  once they are at rest. The satellites are the page's own: they come in from
+ *  then on, as if this far into the opening, and a little quicker. And the
+ *  pointer turns the Earth this soon after, in seconds. */
+const REST = { from: 0.3, pace: 1.4 };
+const TURNS = 0.3;
 
 /** How many frames the Earth's pace is judged by (see `pace`). */
 const PACE = 30;
@@ -104,8 +108,6 @@ export type Moment = {
   p: number;
   /** Seconds since the opening started; 0 while it is held back to load. */
   time: number;
-  /** The same for all but the name, which comes first after the film (NAMED). */
-  later: number;
   portrait: boolean;
   /** False when there is no WebGL2 and the finale image stands in for the live Earth. */
   gl: boolean;
@@ -165,7 +167,7 @@ function turn(o: Turned, by: number) {
  *  ember ones, measured from `lead`). `held` keeps one hidden: see `lead`. */
 type Sat = { orbit: Turned; u0: number; hero: boolean; glintAt: number; past: number; held: boolean };
 
-export type Stage = {
+type Stage = {
   /** Ask for a fresh frame after something outside the scroll changed (a re-measure, say). */
   redraw(): void;
   /** Something the opening waits for may have arrived: look again. */
@@ -188,6 +190,8 @@ export function createStage({
   holdFor,
   flight,
   rise,
+  late,
+  onEarth,
   onBegin,
 }: {
   /** The WebGL canvas the Earth is drawn on, and what draws it. */
@@ -202,7 +206,7 @@ export function createStage({
   contact: ContactPass | null;
   reduced: boolean;
   pose: (m: Moment) => Shot;
-  place: (m: Moment, shot: Shot) => void;
+  place: (m: Moment) => void;
   /** Called once, as the stage starts, for the page to put the finale image in. */
   needPlate: () => void;
   /** How many of the page's project screenshots have arrived (or been given up on), 0 to 1. */
@@ -216,6 +220,10 @@ export function createStage({
   flight: Flight | null;
   /** The name's way up, for the pose that was asked for last. */
   rise: () => Rise;
+  /** The page is on show already, without the scene. */
+  late: boolean;
+  /** Called whenever the Earth has all it needs, once the page is open. */
+  onEarth: () => void;
   /** Called once, when everything the opening needs has loaded and it starts,
    *  with whether it is drawn (`fresh` in Moment). */
   onBegin: (fresh: boolean) => void;
@@ -227,8 +235,10 @@ export function createStage({
   // The scene's clock stays at zero until the opening can play without a
   // hitch: see `begin`.
   let start = 0;
-  /** When the film's own name set off, or 0 (NAMED). */
+  /** When the film's own name set off, or 0 (REST). */
   let named = 0;
+  /** Until when that lay over the page, ms. */
+  let coveredTo = 0;
   let began = false;
   let bornAt = 0;
   let fresh = false;
@@ -279,8 +289,11 @@ export function createStage({
   // again: a page opened on a section jumps there a moment after it starts.
   let openedAt = 0;
   let openUntil = 0;
+  let made: ReturnType<typeof finaleFrame> | null = null; // the finale's render they are for
   const build = () => {
-    const fr = finaleFrame(W, H);
+    const fr = (made = finaleFrame());
+    lead = null; // (they are timed again)
+    flashKey = startKey = "";
     track = own(fr.orbit);
     fleet = [];
     for (let i = 0; i < EMBERS; i++) {
@@ -304,17 +317,20 @@ export function createStage({
   let lastFrameDrew = false;
 
   function size() {
-    W = window.innerWidth;
-    H = Math.max(window.innerHeight, tall.offsetHeight);
+    const [w, h, d] = [window.innerWidth, Math.max(window.innerHeight, tall.offsetHeight), Math.min(2, window.devicePixelRatio || 1)];
+    // Whatever made the window say it has a new size, a phone's toolbars most
+    // often, the satellites carry on where they are. They are only set out
+    // again for another of the finale's renders.
+    if (finaleFrame() !== made) build();
+    else if (w === W && h === H && d === dpr) return;
+    [W, H, dpr] = [w, h, d];
     for (const c of [earthCanvas, faceCanvas]) {
       c.style.width = W + "px";
       c.style.height = H + "px";
     }
-    dpr = Math.min(2, window.devicePixelRatio || 1);
     earth.resize(dpr * quality);
     faceCanvas.width = Math.round(W * dpr);
     faceCanvas.height = Math.round(H * dpr);
-    build();
     dirty = true;
   }
 
@@ -345,19 +361,32 @@ export function createStage({
   }
 
   function paint(now: number) {
-    const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    // How far the page scrolls with a phone's toolbars away, as everything
+    // here is laid out: with them there it can go a little further.
+    const max = Math.max(1, document.documentElement.scrollHeight - H);
     if (!began && flight?.state === "land") land(now);
-    // Behind the last picture of the film the clock waits.
+    // Behind the last picture of the film the clock waits, or is the one that
+    // the name went by.
     if (flight?.covered) {
-      bornAt = now;
       named = flight.named;
-      start = named ? Math.max(named, now - NAMED * 1000) : now;
+      start = named || now;
+      bornAt = now - (named ? LANDED - TURNS : LEAD_IN) * 1000;
+      coveredTo = now;
     }
     const time = !began ? 0 : still ? STILL_TIME : Math.max(0, (now - start) / 1000);
-    const later = named ? REST.from + (REST.pace * (now - bornAt)) / 1000 : time;
     const y = window.scrollY;
-    const m: Moment = { W, H, y, max, p: clamp01(y / max), time, later, portrait: H > W, gl: earth.ok, since: began ? (now - bornAt) / 1000 : 0, sharp: quality === 1, fresh, now };
+    const m: Moment = { W, H, y, max, p: clamp01(y / max), time, portrait: H > W, gl: earth.ok, since: began ? (now - bornAt) / 1000 : 0, sharp: quality === 1, fresh, now };
     const shot = pose(m);
+    let shift = shot.plateShift;
+    if (!earth.ok) {
+      // Without WebGL the finale image stands in for the live Earth. An image
+      // can only sit level, and no higher than the finale has it, so the
+      // camera follows the image and the satellites still line up with it.
+      const fin = finalePose(W, H);
+      const ay = Math.max(fin.apex[1], shot.apex[1]);
+      Object.assign(shot, { C: fin.C, fwd: fin.fwd, roll: 0, f: fin.f, apex: [fin.apex[0], ay], sun: SUN, shells: 0, plate: 1, rest: undefined });
+      shift = ay - fin.apex[1];
+    }
     const restSun = shot.rest?.sun ?? shot.sun;
     ember = null;
 
@@ -365,7 +394,7 @@ export function createStage({
     // tall frame only. Where the ember orbit flashes is worked out again
     // whenever its turn changes.
     const by =
-      finaleFrame(W, H) === EARTH_MOBILE
+      made === EARTH_MOBILE
         ? ORBIT_TURN * (Math.atan2(restSun[1], restSun[0]) - Math.atan2(SUN[1], SUN[0]))
         : 0;
     if (turn(track, by)) {
@@ -375,21 +404,12 @@ export function createStage({
     for (const sat of fleet) turn(sat.orbit, by);
     for (const o of shells) turn(o, by);
 
-    let shift = shot.plateShift;
-    if (!earth.ok) {
-      // Without WebGL the finale image stands in for the live Earth. An image
-      // can only sit level, and no higher than the finale has it, so the
-      // camera follows the image and the satellites still line up with it.
-      const fin = finalePose(W, H);
-      const ay = Math.max(fin.apex[1], shot.apex[1]);
-      Object.assign(shot, { C: fin.C, fwd: fin.fwd, roll: 0, f: fin.f, apex: [fin.apex[0], ay], sun: SUN, shells: 0, plate: 1 });
-      shift = ay - fin.apex[1];
-    }
     const transform = shift ? `translate3d(0, ${shift.toFixed(1)}px, 0)` : "";
     if (transform !== plateTransform) plate.style.transform = plateTransform = transform;
     // The finale image shows only once every layer of it has arrived, never
-    // half-loaded. Until then the live Earth's own last frame is what shows.
-    const whole = layers.length > 0 && layers.every((img) => img.complete);
+    // half-loaded, nor without one that failed. Until then the live Earth's
+    // own last frame is what shows. (Where there is none, whatever has come.)
+    const whole = layers.length > 0 && layers.every((img) => img.complete && (img.naturalWidth > 0 || !earth.ok));
     const opacity = (whole ? shot.plate : 0).toFixed(3);
     if (opacity !== plateOpacity) plate.style.opacity = plateOpacity = opacity;
 
@@ -402,18 +422,19 @@ export function createStage({
     const calmKey = shot.rest
       ? [calm.C, calm.fwd, shot.roll, shot.f, cx, cy, restSun, 1].flat().map((v) => v.toFixed(4)).join()
       : key;
+    // (Before it is drawn: a step down in sharpness clears what is there.)
+    if (!still) pace(now, drew, time);
     if (drew) {
       earth.render(cam, shot.sun, shown, shot.dawn);
       lastKey = key;
       dirty = false;
     }
-    if (!still) pace(now, drew, time);
-    place(m, shot);
+    place(m);
 
     // Where the ember satellites flash depends on the camera and the Sun, so
     // it is worked out again only when one of those has changed. A phone's toolbars cover the bottom of the
     // canvas while they show, so the window ends where they begin.
-    const sight = { W, H: Math.min(H, window.innerHeight), top: shot.top };
+    const sight = { W, H: zoomed() ? H : Math.min(H, window.innerHeight), top: shot.top };
     const sightKey = `${calmKey}|${y}|${W}|${sight.H}`;
     if (!still && sightKey !== flashKey) {
       flashKey = sightKey;
@@ -423,11 +444,11 @@ export function createStage({
     // Satellites.
     face.setTransform(dpr, 0, 0, dpr, 0, 0);
     face.clearRect(0, 0, W, H);
-    const a = smoothstep(0.3, 1.6, later);
+    const a = smoothstep(0.3, 1.6, named ? REST.from + (REST.pace * (now - coveredTo)) / 1000 : time);
     if (a > 0.01) {
       // The ember orbit: as clear over the Earth as over the sky, and a little
       // heavier on a phone, where a hairline all but disappears.
-      drawTrack(face, cam, track, a, 240, { width: W < 768 ? 1.5 : 1.1, onEarth: 0.4 });
+      drawTrack(face, cam, track, a, 240, m, { width: W < 768 ? 1.5 : 1.1, onEarth: 0.4 });
       if (lead !== null && Math.abs(y - openedAt) > 4) {
         // The page has moved since the opening was timed. Before the leading
         // satellite has come up, time it again for where the page is now;
@@ -443,7 +464,7 @@ export function createStage({
         const speed = angularSpeed(track) * TIME_SCALE * EMBER_PACE;
         // Held still (reduced motion), or with nowhere to flash, the
         // satellites stand where the finale's render has them.
-        first = finaleFrame(W, H).orbit.start;
+        first = finaleFrame().orbit.start;
         if (!still && flashAt !== null) {
           first = passStart(calm, track, flashAt, sight) - speed * (time + RISE_AFTER);
           // Any other that would start out in view waits until it has left
@@ -509,7 +530,7 @@ export function createStage({
     const sh = shot.shells * a;
     if (sh > 0.01) {
       shells.forEach((o, k) => {
-        drawTrack(face, cam, o, sh * 0.62, 200);
+        drawTrack(face, cam, o, sh * 0.62, 200, m);
         for (let i = 0; i < 5; i++) {
           const u = k * 1.7 + (i * Math.PI * 2) / 5 + angularSpeed(o) * TIME_SCALE * time;
           drawDot(face, cam, orbitPoint(o, u), restSun, sh, 1.05);
@@ -523,7 +544,7 @@ export function createStage({
     // from then on, and the Earth carries on without it.
     if (pass) {
       try {
-        pass.draw({ W, H, top: shot.top, show: shot.last, cam, rest: calm, most: shot.rest?.most ?? 0, ember, alpha: a });
+        pass.draw({ W, H, top: shot.top, show: shot.last, dawn: shot.dawn, cam, rest: calm, most: shot.rest?.most ?? 0, ember, alpha: a });
       } catch (err) {
         console.error("The Contact pass failed to draw; carrying on without it.", err);
         pass = null;
@@ -555,6 +576,7 @@ export function createStage({
   const refresh = () => (still ? frame(performance.now()) : kick());
 
   const onResize = () => {
+    if (zoomed()) return;
     size();
     refresh();
   };
@@ -602,12 +624,12 @@ export function createStage({
     if (!g || !window.createImageBitmap) return;
     rehearsed = false;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const m: Moment = { W, H, y: 0, max: 1, p: 0, time: 0, later: 0, portrait: H > W, gl: true, since: 0, sharp: true, fresh: false, now: performance.now() };
+    const m: Moment = { W, H, y: 0, max: 1, p: 0, time: 0, portrait: H > W, gl: true, since: 0, sharp: true, fresh: false, now: performance.now() };
     const shot = pose(m);
     const [cx, cy] = centreFor(shot.C, shot.fwd, shot.roll, shot.f, shot.apex[0], shot.apex[1]);
     const cam = camera(shot.C, shot.fwd, shot.roll, shot.f, cx, cy);
     const u = flashPoint(cam, track, shot.sun, { W, H, top: shot.top }) ?? 0;
-    drawTrack(g, cam, track, 1, 240, { width: W < 768 ? 1.5 : 1.1, onEarth: 0.4 });
+    drawTrack(g, cam, track, 1, 240, m, { width: W < 768 ? 1.5 : 1.1, onEarth: 0.4 });
     for (const glint of [0, 0.6]) drawHero(g, cam, track, u, shot.sun, { glint, lit: 0.5 });
     drawDot(g, cam, orbitPoint(track, u), shot.sun, 1, 0.9);
     // (After the film the Earth's edge doesn't light up: it is there.)
@@ -624,7 +646,7 @@ export function createStage({
   }
   /** The first screen's camera, whatever the page is doing: where the film ends. */
   const firstView = () => {
-    const shot = pose({ W, H, y: 0, max: 1, p: 0, time: 0, later: 0, portrait: H > W, gl: earth.ok, since: 0, sharp: true, fresh: false, now: 0 });
+    const shot = pose({ W, H, y: 0, max: 1, p: 0, time: 0, portrait: H > W, gl: earth.ok, since: 0, sharp: true, fresh: false, now: 0 });
     const [cx, cy] = centreFor(shot.C, shot.fwd, shot.roll, shot.f, shot.apex[0], shot.apex[1]);
     return { C: shot.C, fwd: shot.fwd, f: shot.f, cx, cy };
   };
@@ -651,11 +673,15 @@ export function createStage({
     bornAt = performance.now();
     start = bornAt + (still ? 0 : fresh ? LEAD_IN * 1000 : EARTH_IN);
     onBegin(fresh);
-    refresh();
+    // Its first moment is drawn at once. What was drawn while it waited is the
+    // Earth with all its lights on, and that would show for a picture.
+    cancelAnimationFrame(raf);
+    frame(bornAt);
   }
   function check() {
+    const maps = earth.ok ? earth.loaded() : 1; // (nobody waits for the maps of an Earth that can't be drawn)
+    if (began && maps >= 1) onEarth();
     if (began || warming || dead || asleep) return;
-    const maps = earth.loaded();
     const finale = plateIn();
     const pics = shots();
     const all = maps >= 1 && finale >= 1 && pics >= 1 && fontsIn;
@@ -671,7 +697,7 @@ export function createStage({
     // What is still to come, in the order it is wanted: the Earth, then the
     // rest of the page.
     const what =
-      earth.waitingFor() ??
+      (earth.ok ? earth.waitingFor() : null) ??
       (!earth.ok && finale < 1
         ? "the Earth"
         : pics < 1
@@ -737,6 +763,7 @@ export function createStage({
     check();
   };
   window.addEventListener("resize", onResize);
+  window.visualViewport?.addEventListener("resize", onResize); // (zoomed back out, that alone may say so)
   window.addEventListener("scroll", refresh, { passive: true });
   document.addEventListener("visibilitychange", onVisible);
   watchDensity();
@@ -748,6 +775,13 @@ export function createStage({
   const wake = () => {
     if (dead) return;
     asleep = false;
+    if (late) {
+      began = true;
+      start = bornAt = performance.now() - LONG_OPEN * 1000;
+      onBegin(false);
+      frame(performance.now());
+      return check();
+    }
     holdTimer = window.setTimeout(begin, HOLD_MOST);
     hurry();
     frame(performance.now());
@@ -785,6 +819,7 @@ export function createStage({
       plate.removeEventListener("load", onPlate, true);
       plate.removeEventListener("error", onPlate, true);
       window.removeEventListener("resize", onResize);
+      window.visualViewport?.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", refresh);
       document.removeEventListener("visibilitychange", onVisible);
       density?.removeEventListener("change", onDensity);
