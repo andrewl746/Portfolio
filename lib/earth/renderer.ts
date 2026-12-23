@@ -178,12 +178,14 @@ type MapName = "uBase" | "uNightG" | "uNightR" | "uDay";
 export type Dawn = { ink: number; wake: number; bloom: number; high: number; deep?: number };
 
 export type EarthRenderer = {
-  /** False when the browser has no WebGL2: the page falls back to the finale image. */
+  /** False when the browser has no WebGL2 (or, started gently, turns out not to manage the Earth): the page falls back to the finale image. */
   ok: boolean;
   /** How many of its maps have arrived and gone up to the graphics chip, 0 to 1. */
   loaded: () => number;
   /** What the first map still to come shows, in a few words, or null when all are here. */
   waitingFor: () => string | null;
+  /** Resolves when all its maps have come in over the connection. */
+  fetched: () => Promise<void>;
   /** Match the drawing buffer to the canvas's CSS size at `scale` device px per CSS px. */
   resize(scale: number): void;
   /** sun: unit vector to the Sun. fade: 0 to 1. */
@@ -201,9 +203,18 @@ const WAITS: [MapName, string][] = [
   ["uDay", "daylight"],
 ];
 
-const NONE: EarthRenderer = { ok: false, loaded: () => 1, waitingFor: () => null, resize() {}, render() {}, onchange: null, dispose() {} };
+const NONE: EarthRenderer = { ok: false, loaded: () => 1, waitingFor: () => null, fetched: async () => {}, resize() {}, render() {}, onchange: null, dispose() {} };
 
-export function createEarthRenderer(canvas: HTMLCanvasElement): EarthRenderer {
+/** How much of a map goes up to the graphics chip at a time when it is done gently, bytes: a couple of thousandths of a second's work. */
+const STRIP = 3 << 20;
+
+/** `gently` is for a page with something moving on it already (lib/intro): it
+ *  gets ready in small steps, since whatever holds the graphics chip up holds
+ *  up everything on the screen. It then only learns afterwards that a browser
+ *  can't draw the Earth, and calls this if so. Where something else goes
+ *  first, `after` says when it is done: with the connection, and then the maps
+ *  are fetched one at a time, and with the graphics chip. */
+export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => void) | null = null, after: { fetch: Promise<void>; draw: Promise<void> } | null = null): EarthRenderer {
   const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false });
   if (!gl) return NONE;
 
@@ -215,21 +226,96 @@ export function createEarthRenderer(canvas: HTMLCanvasElement): EarthRenderer {
   let alive = false; // the context is there and set up
   let disposed = false;
   let generation = 0; // goes up when the context is rebuilt, so late map loads from before it are dropped
+  let set: Promise<boolean> = Promise.resolve(true); // whether it could be set up, once that is known
 
   const loaded = () => Object.values(has).reduce((sum, v) => sum + v, 0) / 4;
   const waitingFor = () => WAITS.find(([name]) => !has[name])?.[1] ?? null;
-  const self: EarthRenderer = { ok: true, loaded, waitingFor, resize, render, onchange: null, dispose };
+  const self: EarthRenderer = { ok: true, loaded, waitingFor, fetched: async () => line, resize, render, onchange: null, dispose };
 
   function compile(type: number, src: string) {
     const s = gl!.createShader(type);
     if (!s) return null;
     gl!.shaderSource(s, src);
     gl!.compileShader(s);
-    if (!gl!.getShaderParameter(s, gl!.COMPILE_STATUS)) {
+    // (asking waits for the answer)
+    if (!gently && !gl!.getShaderParameter(s, gl!.COMPILE_STATUS)) {
       console.error(gl!.getShaderInfoLog(s));
       return null;
     }
     return s;
+  }
+
+  /** Puts a picture in a texture of its own, a strip at a time. Null when the context has gone meanwhile. */
+  async function sendUp(map: ImageBitmap, light: boolean, repeat: boolean) {
+    const g = gl!;
+    const mine = generation;
+    const tex = g.createTexture();
+    if (!tex) return null;
+    const { width, height } = map;
+    // on a unit nothing is drawn from
+    const hold = () => {
+      g.activeTexture(g.TEXTURE7);
+      g.bindTexture(g.TEXTURE_2D, tex);
+    };
+    hold();
+    g.texStorage2D(g.TEXTURE_2D, Math.floor(Math.log2(Math.max(width, height))) + 1, light ? g.SRGB8_ALPHA8 : g.RGBA8, width, height);
+    const rows = Math.max(1, Math.floor(STRIP / (width * 4)));
+    for (let y = 0; y < height; y += rows) {
+      await new Promise((done) => window.setTimeout(done, 0));
+      if (disposed || mine !== generation || g.isContextLost()) return null;
+      hold();
+      g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      g.pixelStorei(g.UNPACK_SKIP_ROWS, y);
+      g.texSubImage2D(g.TEXTURE_2D, 0, 0, y, width, Math.min(rows, height - y), g.RGBA, g.UNSIGNED_BYTE, map);
+      g.pixelStorei(g.UNPACK_SKIP_ROWS, 0);
+    }
+    g.generateMipmap(g.TEXTURE_2D);
+    filter(repeat);
+    return tex;
+  }
+
+  /** How the texture that is bound is read. */
+  function filter(repeat: boolean) {
+    const g = gl!;
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, repeat ? g.REPEAT : g.CLAMP_TO_EDGE);
+    g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+    const aniso = g.getExtension("EXT_texture_filter_anisotropic");
+    if (aniso) g.texParameterf(g.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, g.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number));
+  }
+
+  // One map after another.
+  let turn: Promise<unknown> = Promise.resolve();
+  let line = after?.fetch;
+  /** The same map as `loadMap` loads, without ever holding the page or the graphics chip up. */
+  async function easeIn(unit: number, name: MapName, file: string, repeat: boolean, light: boolean) {
+    const g = gl!;
+    const mine = generation;
+    const get = async () => {
+      const answer = await fetch(MAPS + file, { priority: "high" });
+      if (!answer.ok) throw new Error(`${file} ${answer.status}`);
+      return answer.blob();
+    };
+    const got = line ? line.then(get) : get();
+    if (line) line = got.then(() => {}, () => {});
+    const map = await createImageBitmap(await got, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+    const before = turn;
+    const up = (async () => {
+      await before;
+      return sendUp(map, light, repeat);
+    })();
+    turn = up.catch(() => {});
+    const tex = await up;
+    map.close();
+    if (!tex) return;
+    if (!(await set) || disposed || mine !== generation) return g.deleteTexture(tex);
+    textures.push(tex);
+    g.activeTexture(g.TEXTURE0 + unit);
+    g.bindTexture(g.TEXTURE_2D, tex);
+    g.uniform1i(U[name], unit);
+    has[name] = 1;
+    self.onchange?.();
   }
 
   function loadMap(unit: number, name: MapName, file: string, repeat: boolean, light: boolean) {
@@ -250,15 +336,7 @@ export function createEarthRenderer(canvas: HTMLCanvasElement): EarthRenderer {
       g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       g.texImage2D(g.TEXTURE_2D, 0, light ? g.SRGB8_ALPHA8 : g.RGBA, g.RGBA, g.UNSIGNED_BYTE, img);
       g.generateMipmap(g.TEXTURE_2D);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, repeat ? g.REPEAT : g.CLAMP_TO_EDGE);
-      g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
-      const aniso = g.getExtension("EXT_texture_filter_anisotropic");
-      if (aniso) {
-        const most = g.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number;
-        g.texParameterf(g.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, most));
-      }
+      filter(repeat);
       has[name] = 1;
       self.onchange?.();
     };
@@ -281,7 +359,8 @@ export function createEarthRenderer(canvas: HTMLCanvasElement): EarthRenderer {
     img.decode().then(send, () => {});
   }
 
-  function setup() {
+  /** Asks for the program. */
+  function write() {
     const g = gl!;
     const vs = compile(g.VERTEX_SHADER, VERT);
     const fs = compile(g.FRAGMENT_SHADER, FRAG);
@@ -292,8 +371,60 @@ export function createEarthRenderer(canvas: HTMLCanvasElement): EarthRenderer {
     g.linkProgram(program);
     g.deleteShader(vs);
     g.deleteShader(fs);
-    if (!g.getProgramParameter(program, g.LINK_STATUS)) {
-      console.error(g.getProgramInfoLog(program));
+    return true;
+  }
+
+  function setup() {
+    const g = gl!;
+    const mine = ++generation;
+    alive = false;
+    has = { uBase: 0, uNightG: 0, uNightR: 0, uDay: 0 };
+    textures = [];
+    // Bigger maps only where the screen can show them. A phone or a tablet
+    // gets the small ones whatever its pixel density: a quarter of the
+    // graphics memory (which is what makes a mobile browser drop a page) and
+    // about half a megabyte less to load.
+    const handheld =
+      Math.min(window.innerWidth, window.innerHeight) < 500 || window.matchMedia("(pointer: coarse)").matches;
+    const big = !handheld && Math.max(window.innerWidth, window.innerHeight) * Math.min(2, window.devicePixelRatio || 1) > 1500;
+    const maps: [number, MapName, string, boolean, boolean][] = [
+      [0, "uBase", "map-base-2048.webp", true, false],
+      [1, "uNightG", big ? "map-night-4096.webp" : "map-night-2048.webp", true, true],
+      [2, "uNightR", big ? "map-region-3840.webp" : "map-region-1920.webp", false, true],
+      [3, "uDay", "map-day-2048.webp", true, true],
+    ];
+    if (!gently) {
+      if (!write() || !link()) return false;
+      for (const map of maps) loadMap(...map);
+      return true;
+    }
+    // The browser works the program out off to one side, where it can, and
+    // says when it is done. Where it can't, that is work for the graphics
+    // chip as well.
+    const beside = g.getExtension("KHR_parallel_shader_compile");
+    const here = () => !disposed && mine === generation && !g.isContextLost();
+    set = (async () => {
+      if (!beside) await after?.draw;
+      if (here()) write();
+      while (beside && here() && !g.getProgramParameter(program!, beside.COMPLETION_STATUS_KHR)) await new Promise((done) => window.setTimeout(done, 8));
+      await after?.draw;
+      if (!here()) return false;
+      if (link()) return true;
+      self.ok = false;
+      gently();
+      self.onchange?.();
+      return false;
+    })();
+    // (one that can't be had this way may still come the ordinary way)
+    for (const map of maps) easeIn(...map).catch(async () => (await set) && mine === generation && loadMap(...map));
+    return true;
+  }
+
+  /** Takes the program up, if there is one. */
+  function link() {
+    const g = gl!;
+    if (!program || !g.getProgramParameter(program, g.LINK_STATUS)) {
+      console.error(program && g.getProgramInfoLog(program));
       return false;
     }
     g.useProgram(program);
@@ -308,22 +439,7 @@ export function createEarthRenderer(canvas: HTMLCanvasElement): EarthRenderer {
     g.uniform4f(U.uRegion, -112, 62, 60, 54);
     g.disable(g.BLEND);
     g.viewport(0, 0, canvas.width, canvas.height);
-
-    generation++;
     alive = true;
-    has = { uBase: 0, uNightG: 0, uNightR: 0, uDay: 0 };
-    textures = [];
-    // Bigger maps only where the screen can show them. A phone or a tablet
-    // gets the small ones whatever its pixel density: a quarter of the
-    // graphics memory (which is what makes a mobile browser drop a page) and
-    // about half a megabyte less to load.
-    const handheld =
-      Math.min(window.innerWidth, window.innerHeight) < 500 || window.matchMedia("(pointer: coarse)").matches;
-    const big = !handheld && Math.max(window.innerWidth, window.innerHeight) * Math.min(2, window.devicePixelRatio || 1) > 1500;
-    loadMap(0, "uBase", "map-base-2048.webp", true, false);
-    loadMap(1, "uNightG", big ? "map-night-4096.webp" : "map-night-2048.webp", true, true);
-    loadMap(2, "uNightR", big ? "map-region-3840.webp" : "map-region-1920.webp", false, true);
-    loadMap(3, "uDay", "map-day-2048.webp", true, true);
     return true;
   }
 

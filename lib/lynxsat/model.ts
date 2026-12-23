@@ -23,7 +23,9 @@ function canvasTexture(size: number, draw: (g: CanvasRenderingContext2D, size: n
   const c = document.createElement("canvas");
   c.width = size;
   c.height = height;
-  const g = c.getContext("2d");
+  // Drawn without the graphics chip, which would hold the whole screen up for
+  // the first go at each kind of shading.
+  const g = c.getContext("2d", { willReadFrequently: true });
   if (!g) throw new Error("No 2D canvas to draw the model's textures on.");
   draw(g, size);
   const t = new THREE.CanvasTexture(c);
@@ -42,7 +44,7 @@ type Part = { mat: string; group: "fixed" | "platform" | "wheel"; position: Floa
  * vertex before, in hundredths of a millimetre), normals (int8, times 127) and
  * triangle corners (int16 steps from the corner before), each padded to 4 bytes.
  */
-async function loadParts(): Promise<Part[]> {
+export async function loadParts(): Promise<Part[]> {
   if (typeof DecompressionStream === "undefined") throw new Error("This browser can't unpack LynxSat's model.");
   const res = await fetch("/lynxsat/model.bin");
   if (!res.ok || !res.body) throw new Error(`LynxSat's model file answered ${res.status}.`);
@@ -98,10 +100,9 @@ function joined(parts: Part[]) {
  * page stays free while it is made. `keep` is told of everything that will
  * need disposing of.
  */
-export async function buildModel(rest: () => Promise<void>, keep: <T extends Held>(thing: T) => T) {
+export async function buildModel(rest: () => Promise<void>, keep: <T extends Held>(thing: T) => T, loading = loadParts()) {
   // The CAD's parts download while the textures are drawn. A failure is
   // thrown where they are waited for.
-  const loading = loadParts();
   loading.catch(() => {});
   const foilTex = keep(
     canvasTexture(256, (g, s) => {

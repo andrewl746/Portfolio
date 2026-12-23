@@ -15,7 +15,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { buildModel, hang, type Held } from "./model";
+import { LINES } from "./lines";
+import { buildModel, hang, loadParts, type Held } from "./model";
 import { clamp, createSim, junk, wrap, type Line } from "./sim";
 import { reword } from "@/lib/reword";
 import { thousands } from "@/lib/thousands";
@@ -38,14 +39,6 @@ const TILT = { least: 1.04, most: 1.62 };
  *  screen as on a 144 Hz one. */
 const COAST = 0.16;
 
-/** What the line under the controls says. */
-const LINES: Record<Line, string> = {
-  hold: "The wheel turns the satellite to keep the space junk in view.",
-  back: "The wheel stops the turn and finds the space junk again.",
-  still: "Tracking off. Give it a push.",
-  coast: "The bearing barely slows it, so it keeps turning.",
-};
-
 // --- Getting ready ahead of time ------------------------------------------------------
 // The first time three.js draws a material it has the browser build that
 // material's shader, and waits for it. For this model that is most of a
@@ -58,6 +51,8 @@ const LINES: Record<Line, string> = {
 
 /** How long the page's opening plays, ms. */
 const OPENING = 3200;
+/** The page is still when nothing has scrolled it for this long, ms: longer than between two flicks. A finger on it gets longer. */
+const CALM = { hand: 600, finger: 1500 };
 
 /** Thrown through a start that has been stopped, to unwind it from wherever
  *  it had got to. */
@@ -92,6 +87,7 @@ export function startTestbed({
   stage,
   demo: panel,
   openedAt,
+  after,
   onSettled,
 }: {
   /** The picture's frame, which holds the canvas the model is drawn on. */
@@ -101,6 +97,9 @@ export function startTestbed({
   /** When the page's opening began, as performance.now() had it, or undefined
    *  while it has not. */
   openedAt: () => number | undefined;
+  /** What it leaves the graphics chip to first, if anything: only its file is
+   *  fetched before that is over. */
+  after?: Promise<void>;
   /** Called once: the model has finished starting (true), or cannot start
    *  (false). Not called if it is stopped first. */
   onSettled: (started: boolean) => void;
@@ -133,6 +132,11 @@ export function startTestbed({
     kept.delete(thing);
     thing.dispose();
   };
+  // A push asked for before there is a model to push is kept for it.
+  let early = false;
+  const onEarly = () => (early = true);
+  pushBtn.addEventListener("click", onEarly);
+  undo.push(() => pushBtn.removeEventListener("click", onEarly));
   const before = ending.get(canvas);
   let over = () => {};
   ending.set(canvas, new Promise<void>((resolve) => (over = resolve)));
@@ -145,12 +149,31 @@ export function startTestbed({
     if (stopped) throw new Stopped();
   };
 
+  // Once the page has opened, each piece of this could be noticed: whatever
+  // holds the graphics chip up holds up everything on the screen. So nothing
+  // is done while the opening plays, unless it has been scrolled past, nor
+  // while the page is moving or about to.
+  let calmFrom = 0;
+  const onScroll = () => (calmFrom = performance.now() + CALM.hand);
+  const onTouch = (e: TouchEvent) => (calmFrom = performance.now() + (e.touches.length ? CALM.finger : CALM.hand));
+  const touches = ["touchstart", "touchend", "touchcancel"] as const;
+  window.addEventListener("scroll", onScroll, { passive: true });
+  for (const name of touches) window.addEventListener(name, onTouch, { passive: true });
+  const unwatch = () => {
+    window.removeEventListener("scroll", onScroll);
+    for (const name of touches) window.removeEventListener(name, onTouch);
+  };
+  const busy = () => {
+    const at = openedAt();
+    if (at === undefined) return false;
+    const now = performance.now();
+    return now < calmFrom || (now < at + OPENING && window.scrollY < window.innerHeight / 2);
+  };
+
   // A pause between two pieces of work, so a frame can be drawn and a press
   // answered. A message, not a timer: timers are slowed in a tab in the
-  // background. If the page has opened without waiting for the model (a slow
-  // connection, where the wait is capped), the next piece also holds off until
-  // the opening has played, so nothing here can make it stutter.
-  let endWait: (() => void) | null = null;
+  // background. If the page has opened without waiting for the model, the next
+  // piece also holds off while it could be noticed.
   const rest = async () => {
     await new Promise<void>((resolve) => {
       const channel = new MessageChannel();
@@ -160,17 +183,7 @@ export function startTestbed({
       };
       channel.port2.postMessage(0);
     });
-    const left = (openedAt() ?? -OPENING) + OPENING - performance.now();
-    if (left > 0 && !stopped) {
-      await new Promise<void>((resolve) => {
-        const timer = window.setTimeout(resolve, left);
-        endWait = () => {
-          window.clearTimeout(timer);
-          resolve();
-        };
-      });
-      endWait = null;
-    }
+    while (!stopped && busy()) await new Promise((resolve) => window.setTimeout(resolve, 50));
     check();
   };
   /** One piece of work, after a pause. */
@@ -183,6 +196,12 @@ export function startTestbed({
   const begin = async (): Promise<boolean> => {
     if (before) {
       await before;
+      check();
+    }
+    const parts = after && loadParts();
+    if (after) {
+      parts?.catch(() => {});
+      await after;
       check();
     }
     const renderer = await piece(() => {
@@ -227,7 +246,7 @@ export function startTestbed({
     renderer.toneMappingExposure = 1.1;
     renderer.setClearColor(0x000000, 0);
     await rest();
-    const { scene, platform, flywheel, target, spinner } = await buildModel(rest, keep);
+    const { scene, platform, flywheel, target, spinner } = await buildModel(rest, keep, parts);
 
     // One shape of each material under a thing: a material's shader is built
     // once, whatever wears it.
@@ -240,6 +259,14 @@ export function startTestbed({
         kinds.push(o);
       });
       return kinds;
+    };
+    // Many phones can't build a shader beside their other work, and hold
+    // everything up for each. There they are built one at a time, in a piece
+    // of its own.
+    const beside = renderer.extensions.has("KHR_parallel_shader_compile");
+    const finish = () => {
+      const gl = renderer.getContext();
+      for (const { program } of renderer.info.programs ?? []) gl.getProgramParameter(program, gl.LINK_STATUS); // (asking waits for it)
     };
     // Starts the shaders for these building, a few at a time, and waits until
     // every one is built. `into` is a texture, for what will be drawn into
@@ -255,6 +282,9 @@ export function startTestbed({
             while (next < shapes.length && performance.now() - began < 6) {
               const [shape, within] = shapes[next++];
               built.push(renderer.compileAsync(shape, view, within ?? null));
+              if (beside) continue;
+              finish();
+              break;
             }
             renderer.setRenderTarget(null);
           });
@@ -410,9 +440,10 @@ export function startTestbed({
       toggle.setAttribute("aria-checked", String(demo.on));
       wake();
     };
+    pushBtn.removeEventListener("click", onEarly);
     pushBtn.addEventListener("click", onPush);
     toggle.addEventListener("click", onSwitch);
-    const first = { off: offEl.textContent, wheel: wheelEl.textContent };
+    const first = { off: offEl.textContent, wheel: wheelEl.textContent, say: say.textContent };
     undo.push(() => {
       noteWatch.disconnect();
       pushBtn.removeEventListener("click", onPush);
@@ -420,7 +451,7 @@ export function startTestbed({
       toggle.setAttribute("aria-checked", "true");
       offEl.textContent = first.off;
       wheelEl.textContent = first.wheel;
-      say.textContent = "";
+      say.textContent = first.say;
       note.style.minHeight = "";
     });
 
@@ -562,17 +593,22 @@ export function startTestbed({
       kick();
     });
     controls.addEventListener("change", kick);
-    // The canvas fades in (styles).
+    // The canvas fades in (styles). Where a still of it has been standing in,
+    // it takes over at once: the two are the same picture.
+    const still = stage.querySelector("img");
+    if (still?.complete && still.naturalWidth) canvas.style.transition = "none";
     stage.dataset.ready = "1";
     undo.push(() => {
+      canvas.style.transition = "";
       delete stage.dataset.ready;
       stage.classList.remove("m-held");
     });
     live = true;
+    if (early) onPush();
     return true;
   };
 
-  begin().then(
+  begin().finally(unwatch).then(
     (started) => {
       if (!started) letGo();
       if (!stopped) onSettled(started);
@@ -587,7 +623,6 @@ export function startTestbed({
   return () => {
     if (stopped) return;
     stopped = true;
-    endWait?.();
     // Part-way through starting, it unwinds at its next pause and lets go there.
     if (live) letGo();
   };

@@ -95,14 +95,16 @@ export default function RootLayout({
             only once the scene's code has run, and lets it go after 4 s if
             the scene never takes over. And it marks when the loading line is
             due (m-due): 0.9 s after the page was asked for, however late the
-            first paint comes. The styles for all three are in globals.css. */}
+            first paint comes. The styles for all three are in globals.css.
+            An old link to the About section, #about-me, is put right. */}
         <script
           dangerouslySetInnerHTML={{
             __html:
               "(function(){var h=document.documentElement.classList;h.add('js','m-pre');" +
               "setTimeout(function(){h.remove('m-pre')},4000);" +
               "var due=function(){h.add('m-due')},left=900-performance.now();" +
-              "if(left<=0)due();else setTimeout(due,left)})()",
+              "if(left<=0)due();else setTimeout(due,left);" +
+              "if(location.hash==='#about-me')history.replaceState(null,'','#about')})()",
           }}
         />
       </head>

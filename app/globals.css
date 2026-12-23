@@ -628,6 +628,7 @@ html:not(.js) .typewriter-caret {
     rgba(7, 8, 13, 0.6) 40%,
     rgba(7, 8, 13, 0) 100%
   );
+  will-change: opacity; /* so that it is drawn once, however strong it is */
 }
 
 /* It sits on its bottom edge, a little over the name's capitals (--top-y). */
@@ -1154,9 +1155,11 @@ html:not(.js) .hero-pin {
     font-size: 16px;
     line-height: 24px;
   }
+}
 
-  /* The footer's two items take a row each here, so it stands taller and
-     needs more room under the Contact links. */
+/* The footer's two items take a row each here, so it stands taller and needs
+   more room under the Contact links. */
+@media (max-width: 369px) {
   .end { padding-bottom: max(156px, 20vh); }
 }
 
@@ -1456,7 +1459,13 @@ html.m-due:root .coast:is(:not([data-scene]), [data-scene="wait"]) > .starfield 
   opacity: 1;
   transition: opacity 0.3s ease-out;
 }
-html:root .scene-loading-text { font-size: 13px; letter-spacing: 0; text-transform: none; }
+/* Where the line goes on to become the Earth's edge it is there from the first
+   moment, so the screen is never only black. Its words still wait. */
+@media (prefers-reduced-motion: no-preference) {
+  html.js:root .coast:is(:not([data-scene]), [data-scene="wait"]) .scene-loading { opacity: 1; }
+  html.js:root:not(.m-due) .scene-loading-text { opacity: 0; }
+}
+html:root .scene-loading-text { font-size: 13px; letter-spacing: 0; text-transform: none; transition: opacity 0.3s ease-out; }
 html:root .coast[data-scene="on"] > .starfield { transition: opacity 0.45s ease-out; }
 @starting-style {
   html.m-due:root .coast:is(:not([data-scene]), [data-scene="wait"]) .scene-loading, html.m-due:root .coast:is(:not([data-scene]), [data-scene="wait"]) > .starfield { opacity: 0; }
@@ -1532,6 +1541,16 @@ html:root .m-star-line::after {
 
 .m-held .m-testbed-canvas { cursor: grabbing; }
 .m-testbed-view { position: relative; }
+/* Its first picture, until it can draw it itself. */
+.m-testbed-still {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 1px solid transparent;
+  pointer-events: none;
+}
+.m-testbed-stage[data-ready="1"] .m-testbed-still { display: none; }
 .m-demo { display: none; }
 html:root .m-demo { display: block; max-width: 42rem; margin-top: 16px; }
 .m-demo-bar {
@@ -2136,14 +2155,14 @@ html:root:root #experience .m-bullets { color: #e2e5ee; }
   html:root:root #experience .m-bullets { margin-top: 0; }
 }
 html:root:root .project .m-lead { color: #e2e5ee; }
-html:root:root :is(.project, #experience, #about-me) .m-num.m-key {
+html:root:root :is(.project, #experience, #about) .m-num.m-key {
   font-family: var(--m-mono);
   font-size: 0.88em;
   font-weight: 500;
   letter-spacing: -0.01em;
   color: #fff;
 }
-html:root:root #about-me .m-about-line {
+html:root:root #about .m-about-line {
   margin-top: 4px;
   font-family: var(--m-mono);
   font-size: 14px;
@@ -2217,7 +2236,7 @@ html:root:root:root #experience .m-blurb { margin-top: 15px; }
 @media (max-width: 1099px) {
   html:root:root:root #experience .m-blurb { margin-bottom: -2px; }
 }
-html:root:root:root :is(#about, #about-me, #projects, #experience, #awards) .m-num.m-key {
+html:root:root:root :is(#home, #about, #projects, #experience, #awards) .m-num.m-key {
   font-family: inherit;
   font-size: 1em;
   font-style: inherit;
@@ -2226,10 +2245,10 @@ html:root:root:root :is(#about, #about-me, #projects, #experience, #awards) .m-n
   font-variant-numeric: lining-nums;
   color: #fff;
 }
-html:root:root:root :is(#about, #about-me, #projects, #experience, #awards) .m-meta .m-num.m-key { font-weight: 500; }
+html:root:root:root :is(#home, #about, #projects, #experience, #awards) .m-meta .m-num.m-key { font-weight: 500; }
 html:root:root:root:root #experience .m-blurb .m-num.m-key { font-size: 1em; font-weight: inherit; color: inherit; }
-html:root:root:root :is(#about, #about-me, #projects, #experience, #awards) a .m-num.m-key { color: inherit; }
-html:root:root:root :is(#about, #about-me, #projects, #experience, #awards) :is(.m-award-result, .m-meta, .m-intro) .m-num.m-key {
+html:root:root:root :is(#home, #about, #projects, #experience, #awards) a .m-num.m-key { color: inherit; }
+html:root:root:root :is(#home, #about, #projects, #experience, #awards) :is(.m-award-result, .m-meta, .m-intro) .m-num.m-key {
   font-family: inherit;
   font-size: 1em;
   font-style: inherit;
@@ -2741,3 +2760,243 @@ html:root:root:root #experience .m-bullets { color: var(--text-body); }
   color: var(--text-body);
 }
 .m-drag span[hidden] { display: none; }
+
+/* --- The film that opens the page (components/Intro.tsx, lib/intro) ----------- */
+
+/* It lies over the whole page, on the visits that have it (m-flight is set
+   before anything is drawn, lib/intro/early.ts). */
+.intro { display: none; }
+
+html.m-flight .intro {
+  --gutter: clamp(24px, 5.5vw, 88px);
+  --high: 100vh;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  display: block;
+  width: 100%;
+  height: var(--high);
+  overflow: hidden;
+  background: rgba(7, 8, 13, 0.995); /* (a hair short of solid, or the browser wouldn't draw the page behind it when that is time) */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@supports (height: 100lvh) {
+  html.m-flight .intro { --high: 100lvh; }
+}
+html.m-flight .intro[data-up] { background: none; }
+
+/* A film, with its first moment as a picture on top until it runs
+   (lib/intro/reel.ts). It fills the window, and an upright one hangs so that
+   its last picture lies on the first screen as that is laid out (laid,
+   lib/intro/gate.ts, has the same numbers). The two pull back together, from
+   the first frame on, so nobody takes this for a page that has stopped, and
+   there is no telling when the one starts under the other. */
+.intro-reel {
+  --shape: 0.45;
+  --wide: max(100vw, var(--high) * var(--shape)); /* the scroll bar's place and all, as the first screen is laid out */
+  --tall: calc(var(--wide) / var(--shape));
+  --down: clamp(var(--high) - var(--tall), 0.36 * var(--high) - 80vw, 0px);
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--wide);
+  height: var(--tall);
+  transform-origin: 0 0;
+  transform: translate(calc((100vw - var(--wide)) / 2), var(--down));
+}
+.intro-reel > div {
+  position: absolute;
+  inset: 0;
+  transform-origin: 45% 47%;
+  animation: intro-reel 7.5s cubic-bezier(0.24, 1, 0.2, 1) both;
+}
+@keyframes intro-reel {
+  from { transform: scale(1.675); }
+  to { transform: scale(1); }
+}
+/* (Not before anyone is looking.) */
+html.m-behind .intro-reel > div { animation: none !important; }
+@media (orientation: landscape) {
+  .intro-reel { --shape: 1.011111; --down: calc((var(--high) - var(--tall)) / 2); }
+  .intro-reel > div { transform-origin: 49% 49%; animation: intro-reel-wide 7.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
+}
+@media (min-aspect-ratio: 7/5) {
+  .intro-reel { --shape: 1.395349; }
+}
+@keyframes intro-reel-wide {
+  from { transform: scale(1.4); }
+  to { transform: scale(1); }
+}
+.intro-reel :is(video, img) {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: fill;
+}
+/* A hair short of solid too. So the browser puts the film together with the rest
+   of the screen itself, all the way through, and never hands it to the
+   screen's own hardware, which has its own idea of the colours and stumbles as
+   it takes over. */
+.intro-reel :is(video, img) { opacity: 0.995; }
+.intro-reel img { will-change: transform; }
+/* The page behind it isn't even painted until the film has come to rest, which
+   would make it stumble. */
+html.m-flight:not(.m-rest, .m-flight-out) .coast { opacity: 0; }
+/* So is all that comes in after the name, as good as invisible and where it
+   will be: a browser's first go at each kind of drawing holds everything up,
+   and would do so while the name rises. */
+html.m-rest:root .coast[data-scene="on"] :is(.scene-earth, .scene-plate-frame, .starfield, .page, .end) { transition: none; }
+html.m-rest:not(.m-up):root .coast[data-scene="on"] > .topbar { opacity: 0.004; animation: none; }
+html.m-rest:not(.m-up):root .coast[data-scene="on"] :is(.hero-text, .hero-shade) { opacity: 0.004 !important; visibility: visible !important; }
+/* The page's own name stays out of sight under the one that came up over the
+   film, and takes its place as that goes. */
+html.m-rest .intro[data-name] ~ .coast :is(.hero-name, .hero-name-front) { opacity: 0.004 !important; }
+/* The loading line is never seen on the way from the film to the page: it was
+   still fading as the film went, and shone through it for a fifth of a second.
+   If the film is called off as late as this it is wanted after all. */
+html.m-rest:not(.m-flight-out):root .coast .scene-loading { opacity: 0; transition: none; }
+/* And one each of the pictures' corner brackets and of the fine lines from
+   further down, which the first scroll would meet otherwise. */
+html.m-rest .intro:not([data-up]) .intro-reel::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100px;
+  height: 60px;
+  background:
+    linear-gradient(var(--ember-dim), var(--ember-dim)) bottom right / 14px 1.5px no-repeat,
+    var(--p-line) 13px 3px / calc(100% - 13px) 1px no-repeat;
+  transform: translate(0.3px, 0.3px); /* off the pixels, as they are */
+}
+html.m-rolling .intro-reel img { opacity: 0; transition: opacity 0.16s linear; }
+/* What lies over it fades later on, and is ready for that from the start. */
+.intro-name, .intro-skip { opacity: 0.995; will-change: opacity; }
+.intro[data-up] .intro-reel video { opacity: 0; transition: opacity 0.18s linear; }
+
+/* The name as it comes up over the end of the film, from behind its Earth: set
+   just as the page's own is (.hero-name), and cut off along the Earth's edge
+   (lib/intro/rise.ts). It is drawn once along with the first picture, too
+   faint to see, so that the browser has done its kind before and doesn't stop
+   to work out how as it sets off. */
+.intro-rise {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 40vh;
+  overflow: hidden;
+  opacity: 0.004;
+  pointer-events: none;
+  -webkit-mask: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAACCAYAAACZgbYnAAAAEElEQVR42mNgYGD4D8QMDQAGhAGA6ZiIDQAAAABJRU5ErkJggg==) 0 0 / 100% 100% no-repeat;
+  mask: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAACCAYAAACZgbYnAAAAEElEQVR42mNgYGD4D8QMDQAGhAGA6ZiIDQAAAABJRU5ErkJggg==) 0 0 / 100% 100% no-repeat;
+  will-change: transform;
+}
+.intro-rise p {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  font-family: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  font-size: min(24.5vw, 46vh);
+  font-optical-sizing: auto;
+  font-weight: 400;
+  line-height: 0.86;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  color: var(--text-primary);
+  transform: translate3d(-50%, 0, 0);
+  will-change: transform;
+}
+html.m-rolling .intro-rise { visibility: hidden; }
+html.m-rolling .intro[data-name] .intro-rise { visibility: visible; opacity: 1; }
+
+/* Where the bar has it, and gone before the big one comes up. */
+.intro-name {
+  position: absolute;
+  top: 0;
+  left: var(--gutter);
+  height: 64px;
+  font-family: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  font-size: 20px;
+  line-height: 64px;
+  color: var(--text-primary);
+  text-shadow: 0 0 2px rgba(7, 8, 13, 0.8), 0 0 7px rgba(7, 8, 13, 0.85), 0 0 18px rgba(7, 8, 13, 0.7);
+  transition: opacity 0.5s ease-out;
+}
+.intro-credit {
+  position: fixed;
+  left: var(--gutter);
+  bottom: calc(26px + env(safe-area-inset-bottom));
+  max-width: 22rem;
+  /* As the caption on the last screen is set (.end-caption). */
+  font-family: var(--m-mono);
+  font-size: 13px;
+  line-height: 18px;
+  text-wrap: balance;
+  color: var(--text-muted);
+  text-shadow: 0 0 5px rgba(7, 8, 13, 0.9), 0 0 12px rgba(7, 8, 13, 0.7);
+  /* Too faint to see, but painted from the start, so that it costs nothing as
+     it comes up, on the way out through the window. */
+  opacity: 0.004;
+  will-change: opacity;
+  transition: opacity 0.5s ease-out;
+}
+.intro[data-part="street"] .intro-credit { opacity: 1; }
+/* Snow and blossom are pale even there. */
+.intro[data-pale] .intro-credit { color: #b4bacd; }
+/* A shade under it, so it can be read on whatever the film has there. It is a
+   small picture, since a gradient with this many steps kept the first picture
+   of all waiting for a tenth of a second. */
+.intro-credit::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: calc(-120% - 130px) -125%;
+  background: url(data:image/webp;base64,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) 0 0 / 100% 100% no-repeat;
+}
+
+.intro-skip {
+  position: fixed;
+  right: var(--gutter);
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  padding: 11px 20px;
+  border: 1px solid var(--ember);
+  background: rgba(7, 8, 13, 0.72);
+  font-size: 14px;
+  line-height: 20px;
+  color: #f2a3ae;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: opacity 0.4s ease-out, box-shadow 0.15s ease, scale 0.15s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.intro-skip:active { scale: 0.97; }
+@media (hover: hover) and (pointer: fine) {
+  .intro-skip:hover { box-shadow: 0 0 22px rgba(224, 69, 95, 0.4); }
+}
+.intro[data-part="earth"] .intro-name { opacity: 0; }
+/* Out of the keyboard's reach too, once it has faded. */
+.intro[data-part="earth"] .intro-skip {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.4s ease-out, visibility 0s 0.4s;
+}
+
+@media (max-width: 767px) {
+  .intro-name { height: 56px; line-height: 56px; }
+  .intro-credit { max-width: min(11.5rem, 100vw - 2 * var(--gutter) - 142px); }
+}
+
+/* The narrowest phones: the licence goes above the button, not beside it. */
+@media (max-width: 349px) {
+  .intro-credit { right: var(--gutter); bottom: calc(80px + env(safe-area-inset-bottom)); max-width: none; }
+}
+
+/* Skipped, or not coming after all: it fades off whatever the page has got to. */
+html.m-flight-out .intro { opacity: 0; pointer-events: none; transition: opacity 0.4s ease-out; }

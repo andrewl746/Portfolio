@@ -9,7 +9,7 @@ import ViewfinderLock from "@/components/animations/ViewfinderLock";
 export default function About() {
   const { portrait } = ABOUT;
   return (
-    <section id="about-me" className="section m-about">
+    <section id="about" className="section m-about">
       <Constellation name="sagittarius" />
       <h2 className="section-title">About</h2>
       <div className="m-about-grid">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { SITE } from "@/lib/content";
 
 const ENTRIES = [
@@ -8,7 +8,7 @@ const ENTRIES = [
   { id: "projects", label: "Projects" },
   { id: "experience", label: "Experience" },
   { id: "awards", label: "Awards" },
-  { id: "about-me", label: "About" },
+  { id: "about", label: "About" },
   { id: "contact", label: "Contact" },
 ];
 
@@ -96,7 +96,7 @@ function DrawerNav({ active, onNavigate }: { active: string; onNavigate: () => v
  * rules in globals.css.
  */
 export default function TopBar() {
-  const [active, setActive] = useState("about");
+  const [active, setActive] = useState("home");
   const [menuOpen, setMenuOpen] = useState(false);
   const barRef = useRef<HTMLElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -120,7 +120,7 @@ export default function TopBar() {
   useEffect(() => {
     const bar = barRef.current;
     if (!bar) return;
-    const hero = document.getElementById("about");
+    const hero = document.getElementById("home");
     let sections: { id: string; top: number }[] = [];
     const collect = () => {
       sections = [...document.querySelectorAll<HTMLElement>("main section[id], [data-nav-section]")]
@@ -171,6 +171,19 @@ export default function TopBar() {
     };
   }, []);
 
+  // Back and Forward go to the section in the address. The browser leaves that
+  // to the page once the page has kept its own place while it opened
+  // (lib/loading-lock.ts).
+  useEffect(() => {
+    const follow = () => {
+      if (history.scrollRestoration !== "manual") return;
+      if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+      else window.scrollTo({ top: 0 });
+    };
+    window.addEventListener("popstate", follow);
+    return () => window.removeEventListener("popstate", follow);
+  }, []);
+
   // While the drawer is open: lock the page, move focus into the drawer, and
   // close on Escape or if the screen grows into the desktop layout.
   useEffect(() => {
@@ -211,6 +224,17 @@ export default function TopBar() {
     setMenuOpen(false);
   };
 
+  // The name goes back to the first screen, at the site's plain address. A
+  // link to that would load the whole page again, so a plain press on it is
+  // answered here, and it is only followed into a new tab or window.
+  const goHome = (e: MouseEvent) => {
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    if (menuOpen) closeForNavigation();
+    if (location.hash) history.pushState(null, "", location.pathname + location.search);
+    window.scrollTo({ top: 0 });
+  };
+
   return (
     <>
       <header ref={barRef} className="topbar" data-top="">
@@ -230,8 +254,8 @@ export default function TopBar() {
           </span>
         </button>
         <a
-          href="#about"
-          onClick={menuOpen ? closeForNavigation : undefined}
+          href="./"
+          onClick={goHome}
           className="topbar-brand"
           data-drag={SITE.name}
         >

@@ -21,7 +21,7 @@ import { figures } from "@/lib/text";
  */
 export default function Hero() {
   return (
-    <section id="about" data-scene="pin" className="hero-pin">
+    <section id="home" data-scene="pin" className="hero-pin">
       <h1 data-scene="name" className="hero-name">
         {SITE.name}
       </h1>

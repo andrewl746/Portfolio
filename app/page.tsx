@@ -1,3 +1,4 @@
+import Intro from "@/components/Intro";
 import Starfield from "@/components/Starfield";
 import LoadingLock from "@/components/LoadingLock";
 import Sky from "@/components/Sky";
@@ -35,7 +36,7 @@ const END_STAR = { "--end-star": Math.round((placed("gemini").height / LOOKS) * 
 // components. The layers, back to front (globals.css): stars, the name,
 // satellites over the sky, the page's content, the Earth, satellites crossing
 // its face, the first screen's text, the bar.
-export default function Home() {
+function Coast() {
   return (
     <div className="coast">
       <Starfield variant="still" />
@@ -74,5 +75,17 @@ export default function Home() {
         </div>
       </main>
     </div>
+  );
+}
+
+// The flight up from the desk that opens the page lies over all of the above,
+// and outside it: while the page loads nothing in it can be pressed, and the
+// flight's own button can.
+export default function Home() {
+  return (
+    <>
+      <Intro />
+      <Coast />
+    </>
   );
 }

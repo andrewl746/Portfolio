@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { theFlight } from "@/lib/intro/gate";
+import { LINES } from "@/lib/lynxsat/lines";
 
 /** The longest the page's opening waits for the model, ms from the page's
  *  start. Past it the opening goes ahead and the model finishes behind it. */
@@ -33,8 +35,12 @@ export default function LynxSat() {
     // it (lib/lynxsat/testbed.ts).
     const root = stage.closest<HTMLElement>(".coast");
     let openedAt: number | undefined;
+    let opened = () => {};
+    const opening = new Promise<void>((resolve) => (opened = resolve));
     const noteOpening = () => {
-      if (openedAt === undefined && root?.dataset.scene === "on") openedAt = performance.now();
+      if (openedAt !== undefined || root?.dataset.scene !== "on") return;
+      openedAt = performance.now();
+      opened();
     };
     const sceneWatch = new MutationObserver(noteOpening);
     if (root) sceneWatch.observe(root, { attributes: true, attributeFilter: ["data-scene"] });
@@ -51,13 +57,20 @@ export default function LynxSat() {
       },
       Math.max(0, HOLD_MOST - performance.now()),
     );
-    import("@/lib/lynxsat/testbed")
+    // Where the page opens on its film (lib/intro), building the model would
+    // make that stumble. So it is only fetched meanwhile, last of all, and
+    // built once the opening is over, which doesn't wait for it then.
+    const filmed = theFlight.holds;
+    if (filmed) settle("ready");
+    (filmed ? theFlight.whenPage().then((page) => page?.fetched) : Promise.resolve())
+      .then(() => import("@/lib/lynxsat/testbed"))
       .then(({ startTestbed }) => {
         if (gone) return;
         stop = startTestbed({
           stage,
           demo,
           openedAt: () => openedAt,
+          after: filmed ? opening : undefined,
           onSettled: (started) => settle(started ? "ready" : "failed"),
         });
       })
@@ -103,6 +116,9 @@ export default function LynxSat() {
     <>
       <div ref={stageRef} data-shot="wait" className="project-shot viewfinder mt-5 max-w-2xl p-2 m-testbed-stage">
         <div className="m-testbed-view">
+          {/* The model's own first picture, for whoever gets here before it is built. */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- one small file, see-through as the canvas is */}
+          <img className="m-testbed-still" src="/lynxsat/still.webp" alt="" width={1200} height={749} loading="lazy" decoding="async" />
           <canvas
             className="m-testbed-canvas"
             role="img"
@@ -133,7 +149,9 @@ export default function LynxSat() {
           </dl>
         </div>
         <p className="m-demo-note">
-          <span className="m-demo-say" aria-live="polite" />
+          <span className="m-demo-say" aria-live="polite">
+            {LINES.hold}
+          </span>
           {" Drag to look around."}
         </p>
       </div>

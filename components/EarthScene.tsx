@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { EARTH_DESKTOP, EARTH_MOBILE, type EarthFrame } from "@/lib/earth-scene";
 import { startCoast } from "@/lib/earth/coast";
+import { theFlight } from "@/lib/intro/gate";
 
 // Landscape screens get the wide finale render; portrait ones (phones,
 // portrait tablets) get the tall one. Keep in sync with the .scene-plate
@@ -47,7 +48,7 @@ export default function EarthScene() {
     const plate = plateRef.current;
     const root = earth?.closest<HTMLElement>(".coast");
     if (!earth || !face || !contact || !plate || !root) return;
-    return startCoast({ root, earth, face, contact, plate, needPlate: () => setPlateWanted(true) });
+    return startCoast({ root, earth, face, contact, plate, needPlate: () => setPlateWanted(true), flight: theFlight });
   }, []);
 
   return (

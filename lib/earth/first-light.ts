@@ -89,8 +89,8 @@ export function settingSun(C: Vec3, fwd: Vec3, since: number, rest: Vec3): { sun
 export type FirstLight = {
   W: number;
   since: number;
-  /** The loading line as it stood: its height on screen, and half its length (0 if it never showed). */
-  from: { y: number; half: number };
+  /** The loading line as it stood: its height on screen, and where it began and had got to, px from the middle of the window. */
+  from: { y: number; left: number; right: number };
   /** The top of the limb. */
   apexY: number;
   /** How far the limb has dropped below its top, dx px to either side. */
@@ -107,23 +107,23 @@ export function drawFirstLight(c: CanvasRenderingContext2D, { W, since, from, ap
   // It runs out first, and comes down and bends as it does.
   const run = 1 - Math.pow(1 - clamp01(since / 0.55), 3);
   const bend = easeInOut(clamp01(since / 0.62));
-  const half = mix(from.half, W / 2 + 90, run);
+  const left = mix(from.left, -W / 2 - 90, run);
+  const right = mix(from.right, W / 2 + 90, run);
   const y0 = mix(from.y, apexY, bend);
-  const born = from.half > 0 ? 1 : smoothstep(0, 0.14, since);
   const heat = smoothstep(0.02, 0.42, since);
   const rgb = [0, 1, 2].map((i) => Math.round(mix(EMBER[i], LIT[i], heat))).join(",");
   const path = new Path2D();
-  const N = 56;
-  for (let i = -N; i <= N; i++) {
-    const dx = (i / N) * half;
+  const N = 112;
+  for (let i = 0; i <= N; i++) {
+    const dx = mix(left, right, i / N);
     const x = W / 2 + dx;
     const y = y0 + drop(Math.abs(dx)) * bend;
-    if (i === -N) path.moveTo(x, y);
+    if (i === 0) path.moveTo(x, y);
     else path.lineTo(x, y);
   }
   // Brightest in the middle, thinning out to nothing at its ends.
   const shade = (a: number) => {
-    const g = c.createLinearGradient(W / 2 - half, 0, W / 2 + half, 0);
+    const g = c.createLinearGradient(W / 2 + left, 0, W / 2 + right, 0);
     const edge = mix(1, 0, smoothstep(0, 0.3, since));
     g.addColorStop(0, `rgba(${rgb},${(a * edge).toFixed(3)})`);
     g.addColorStop(0.32, `rgba(${rgb},${(a * mix(1, 0.8, heat)).toFixed(3)})`);
@@ -136,15 +136,14 @@ export function drawFirstLight(c: CanvasRenderingContext2D, { W, since, from, ap
   c.lineCap = "round";
   c.lineJoin = "round";
   c.globalCompositeOperation = "lighter";
-  const a = born * gone;
   for (const [width, alpha] of [[22, 0.035], [11, 0.07], [5, 0.14]] as const) {
     c.lineWidth = width;
-    c.strokeStyle = shade(alpha * a * heat);
+    c.strokeStyle = shade(alpha * gone * heat);
     c.stroke(path);
   }
   c.globalCompositeOperation = "source-over";
   c.lineWidth = mix(1, 1.6, heat);
-  c.strokeStyle = shade(a);
+  c.strokeStyle = shade(gone);
   c.stroke(path);
   c.restore();
 }

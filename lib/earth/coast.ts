@@ -11,10 +11,11 @@
 // The page marks the elements this needs with data-scene attributes
 // (app/page.tsx and the section components).
 import { createContactPass } from "./contact";
-import { clamp01, easeInOut, easeOut, ecef, mix, smoothstep, DEG } from "./math";
+import { clamp01, dot, easeInOut, easeOut, ecef, mix, smoothstep, DEG, RE } from "./math";
 import { LANDED, earthIn, roundTheEarth, settingSun, stillToCome, type FirstLight } from "./first-light";
 import { reword } from "@/lib/reword";
 import { createEarthRenderer } from "./renderer";
+import type { Flight, Rise } from "@/lib/intro/gate";
 import { createStage, type Moment, type Shot } from "./stage";
 import { aim, blend, finalePose, glowHeight, limbDrop, type Pose } from "./view";
 
@@ -140,6 +141,7 @@ export function startCoast({
   contact,
   plate,
   needPlate,
+  flight,
 }: {
   root: HTMLElement;
   earth: HTMLCanvasElement;
@@ -148,6 +150,8 @@ export function startCoast({
   contact: HTMLCanvasElement;
   plate: HTMLElement;
   needPlate: () => void;
+  /** The film that opens the page, for a visit that has one (lib/intro). */
+  flight: Flight | null;
 }): () => void {
   const find = (name: string) => root.querySelector<HTMLElement>(`[data-scene="${name}"]`);
   const name = find("name");
@@ -163,12 +167,23 @@ export function startCoast({
   const projects = [...root.querySelectorAll<HTMLElement>('[data-scene="project"]')];
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  const renderer = createEarthRenderer(earth);
+  // Behind the film there is time to get ready without a stumble.
+  const renderer = createEarthRenderer(
+    earth,
+    flight?.holds
+      ? () => {
+          root.dataset.gl = "off";
+          opens = false;
+          flight.giveUp();
+        }
+      : null,
+    flight?.holds ? { fetch: flight.lead(), draw: flight.whenAtRest() } : null,
+  );
   // Without WebGL2 the finale image stands in for the live Earth, and the
   // first screen is laid out for it (globals.css).
   if (!renderer.ok) root.dataset.gl = "off";
   // Whether the opening is drawn (first-light.ts), or the Earth only fades in.
-  const opens = renderer.ok && !reduced;
+  let opens = renderer.ok && !reduced;
 
   // --- The first screen ---------------------------------------------------------------
   // It has to hold the bar, the line above the name, the name, and under the
@@ -293,7 +308,7 @@ export function startCoast({
   }
   // The loading line as the opening found it, and the limb's shape for the
   // window: where the line has to get to.
-  let lineFrom: FirstLight["from"] = { y: 0, half: 0 };
+  let lineFrom: FirstLight["from"] = { y: 0, left: 0, right: 0 };
   let limb: { key: string; at: number[]; step: number } | null = null;
   function limbShape(W: number, H: number, hero: Pose) {
     const key = `${W}|${H}|${hero.f}`;
@@ -310,6 +325,15 @@ export function startCoast({
 
   // What pose() worked out that place() needs.
   let v = { pinLen: 1, heroY: 0, apexY: 0, size: 0, gap: 0, glow: 0, under: 0, depth: 0, bandY: null as number | null };
+  let heroPose: Pose | null = null;
+  /** The name's way up as place() has it, for the film that brings it up over its own end (lib/intro/rise.ts). */
+  const rise = (): Rise => {
+    const { size, heroY, under } = v;
+    const [W, H] = [lay!.W, lay!.H];
+    const { C, f } = heroPose!;
+    const km = Math.sqrt(dot(C, C) - RE * RE) / f;
+    return { size, top: heroY - BASELINE * size, under, edge: [W / 2, heroY], drop: limbShape(W, H, heroPose!), km };
+  };
 
   function pose(m: Moment): Shot {
     const { W, H, y, max, p, portrait } = m;
@@ -325,6 +349,7 @@ export function startCoast({
     // the finale's own height, as the first screen was laid out for, not the
     // lowered one below.
     if (!m.gl) hero.apex[1] = Math.max(hero.apex[1], fin.apex[1]);
+    heroPose = hero;
     // The Contact text stands in the sky over the finale's Earth. On a short
     // window the Earth would rise past it, so there the whole finale sits
     // lower by the difference. The gap is kept to the top of the limb's
@@ -408,7 +433,7 @@ export function startCoast({
   };
 
   function place(m: Moment) {
-    const { y, time } = m;
+    const { y, time, later } = m;
     const { pinLen, heroY, apexY, size, gap, glow, under, depth, bandY } = v;
     const t = clamp01(y / pinLen);
     write("size", size.toFixed(1) + "px", (px) => (name!.style.fontSize = px));
@@ -451,7 +476,7 @@ export function startCoast({
       px ? heroEl!.style.setProperty("--band-y", px) : heroEl!.style.removeProperty("--band-y"),
     );
     // The text fades in as the name rises, and out as it sets.
-    const fade = (1 - smoothstep(0.06, 0.36, t)) * smoothstep(0.5, 1.7, time);
+    const fade = (1 - smoothstep(0.06, 0.36, t)) * smoothstep(0.5, 1.7, later);
     write("fade", fade.toFixed(3), (value) => {
       for (const el of fading) el.style.opacity = value;
     });
@@ -554,14 +579,13 @@ export function startCoast({
       if (!loadRaf) loadRaf = requestAnimationFrame(showLoad);
     },
     holdFor,
+    flight,
+    rise,
     onBegin: (fresh) => {
       dry.remove();
       const line = root.querySelector<HTMLElement>(".scene-loading-line")?.getBoundingClientRect();
-      const seen = document.documentElement.classList.contains("m-due");
-      lineFrom = {
-        y: line ? line.top + line.height / 2 : window.innerHeight / 2,
-        half: line && seen ? (line.width / 2) * Math.max(0.2, loadShown) : 0,
-      };
+      const [left, wide] = line ? [line.left - window.innerWidth / 2, line.width] : [-130, 260];
+      lineFrom = { y: line ? line.top + line.height / 2 : window.innerHeight / 2, left, right: left + wide * loadShown };
       if (fresh) root.dataset.first = "light";
       root.dataset.scene = "on";
       root.inert = false;

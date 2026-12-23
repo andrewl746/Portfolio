@@ -70,6 +70,8 @@ export function startLoadingLock(coast: HTMLElement): () => void {
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (!SCROLL_KEYS.has(e.key)) return;
+    // The space bar presses the film's button, as it does any other.
+    if (e.target instanceof HTMLButtonElement) return;
     if (phase === "locked") {
       held.add(e.key);
       e.preventDefault();

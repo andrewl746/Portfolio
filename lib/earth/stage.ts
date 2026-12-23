@@ -25,6 +25,7 @@ import {
 } from "./satellites";
 import { LEAD_IN, drawFirstLight, type FirstLight } from "./first-light";
 import { camera, centreFor, finaleFrame, finalePose, type Pose } from "./view";
+import type { Flight, Rise } from "@/lib/intro/gate";
 
 /** Seconds of orbit per second on screen. */
 const TIME_SCALE = 66;
@@ -78,6 +79,14 @@ const RISE_AFTER = 1.1;
  *  first flash later. Landscape screens keep the orbits as they are. */
 const ORBIT_TURN = -0.238;
 
+/** Where the film that opens the page has brought the name up over its own end
+ *  (lib/intro/rise.ts), the page's own takes over from there, this far into its
+ *  move, in seconds: all but at the top of it, and there by the time it is the
+ *  one in sight. The rest of the first screen comes in from that moment on, as
+ *  if this far into the opening, and a little quicker. */
+const NAMED = 1;
+const REST = { from: 0.5, pace: 1.4 };
+
 /** How many frames the Earth's pace is judged by (see `pace`). */
 const PACE = 30;
 const middle = (of: number[]) => [...of].sort((a, b) => a - b)[of.length >> 1];
@@ -93,6 +102,8 @@ export type Moment = {
   p: number;
   /** Seconds since the opening started; 0 while it is held back to load. */
   time: number;
+  /** The same for all but the name, which comes first after the film (NAMED). */
+  later: number;
   portrait: boolean;
   /** False when there is no WebGL2 and the finale image stands in for the live Earth. */
   gl: boolean;
@@ -173,6 +184,8 @@ export function createStage({
   shots,
   onLoad,
   holdFor,
+  flight,
+  rise,
   onBegin,
 }: {
   /** The WebGL canvas the Earth is drawn on, and what draws it. */
@@ -197,6 +210,10 @@ export function createStage({
   onLoad: (part: number, what: string) => void;
   /** Asked once everything has loaded: how much longer to hold the opening, ms. */
   holdFor: () => number;
+  /** The film that opens the page, for a visit that has one (lib/intro). */
+  flight: Flight | null;
+  /** The name's way up, for the pose that was asked for last. */
+  rise: () => Rise;
   /** Called once, when everything the opening needs has loaded and it starts,
    *  with whether it is drawn (`fresh` in Moment). */
   onBegin: (fresh: boolean) => void;
@@ -208,6 +225,8 @@ export function createStage({
   // The scene's clock stays at zero until the opening can play without a
   // hitch: see `begin`.
   let start = 0;
+  /** When the film's own name set off, or 0 (NAMED). */
+  let named = 0;
   let began = false;
   let bornAt = 0;
   let fresh = false;
@@ -218,6 +237,9 @@ export function createStage({
   let lastKey = "";
   let raf = 0;
   let dead = false;
+  // Behind the film that opens the page nothing is drawn until that has come
+  // to rest: the two share one graphics chip.
+  let asleep = !!flight?.holds;
   // The finale image's layers, once the page has put them in (needPlate).
   let layers: HTMLImageElement[] = [];
   let plateTransform = "";
@@ -322,9 +344,17 @@ export function createStage({
 
   function paint(now: number) {
     const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    if (!began && flight?.state === "land") land(now);
+    // Behind the last picture of the film the clock waits.
+    if (flight?.covered) {
+      bornAt = now;
+      named = flight.named;
+      start = named ? Math.max(named, now - NAMED * 1000) : now;
+    }
     const time = !began ? 0 : still ? STILL_TIME : Math.max(0, (now - start) / 1000);
+    const later = named ? REST.from + (REST.pace * (now - bornAt)) / 1000 : time;
     const y = window.scrollY;
-    const m: Moment = { W, H, y, max, p: clamp01(y / max), time, portrait: H > W, gl: earth.ok, since: began ? (now - bornAt) / 1000 : 0, sharp: quality === 1, fresh, now };
+    const m: Moment = { W, H, y, max, p: clamp01(y / max), time, later, portrait: H > W, gl: earth.ok, since: began ? (now - bornAt) / 1000 : 0, sharp: quality === 1, fresh, now };
     const shot = pose(m);
     const restSun = shot.rest?.sun ?? shot.sun;
     ember = null;
@@ -391,7 +421,7 @@ export function createStage({
     // Satellites.
     face.setTransform(dpr, 0, 0, dpr, 0, 0);
     face.clearRect(0, 0, W, H);
-    const a = smoothstep(0.3, 1.6, time);
+    const a = smoothstep(0.3, 1.6, later);
     if (a > 0.01) {
       // The ember orbit: as clear over the Earth as over the sky, and a little
       // heavier on a phone, where a hairline all but disappears.
@@ -504,7 +534,7 @@ export function createStage({
   let warned = false;
   function frame(now: number) {
     raf = 0;
-    if (dead) return;
+    if (dead || asleep) return;
     try {
       paint(now);
     } catch (err) {
@@ -516,7 +546,7 @@ export function createStage({
     if (!still && !document.hidden) raf = requestAnimationFrame(frame);
   }
   const kick = () => {
-    if (!raf && !dead) raf = requestAnimationFrame(frame);
+    if (!raf && !dead && !asleep) raf = requestAnimationFrame(frame);
   };
   // With reduced motion a frame is painted only when something changes;
   // otherwise the running loop picks changes up.
@@ -570,7 +600,7 @@ export function createStage({
     if (!g || !window.createImageBitmap) return;
     rehearsed = false;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const m: Moment = { W, H, y: 0, max: 1, p: 0, time: 0, portrait: H > W, gl: true, since: 0, sharp: true, fresh: false, now: performance.now() };
+    const m: Moment = { W, H, y: 0, max: 1, p: 0, time: 0, later: 0, portrait: H > W, gl: true, since: 0, sharp: true, fresh: false, now: performance.now() };
     const shot = pose(m);
     const [cx, cy] = centreFor(shot.C, shot.fwd, shot.roll, shot.f, shot.apex[0], shot.apex[1]);
     const cam = camera(shot.C, shot.fwd, shot.roll, shot.f, cx, cy);
@@ -578,8 +608,9 @@ export function createStage({
     drawTrack(g, cam, track, 1, 240, { width: W < 768 ? 1.5 : 1.1, onEarth: 0.4 });
     for (const glint of [0, 0.6]) drawHero(g, cam, track, u, shot.sun, { glint, lit: 0.5 });
     drawDot(g, cam, orbitPoint(track, u), shot.sun, 1, 0.9);
-    for (const since of [0.02, 0.25, 0.6, 0.95]) {
-      drawFirstLight(g, { W, since, from: { y: H / 2, half: 130 }, apexY: shot.apex[1], drop: (dx) => (dx * dx) / (3 * W) });
+    // (After the film the Earth's edge doesn't light up: it is there.)
+    for (const since of flight?.holds ? [] : [0.02, 0.25, 0.6, 0.95]) {
+      drawFirstLight(g, { W, since, from: { y: H / 2, left: -130, right: 130 }, apexY: shot.apex[1], drop: (dx) => (dx * dx) / (3 * W) });
     }
     // Asking for one pixel of it has it all drawn, without holding the page up.
     createImageBitmap(c, 0, 0, 1, 1)
@@ -589,8 +620,24 @@ export function createStage({
         check();
       });
   }
+  /** The first screen's camera, whatever the page is doing: where the film ends. */
+  const firstView = () => {
+    const shot = pose({ W, H, y: 0, max: 1, p: 0, time: 0, later: 0, portrait: H > W, gl: earth.ok, since: 0, sharp: true, fresh: false, now: 0 });
+    const [cx, cy] = centreFor(shot.C, shot.fwd, shot.roll, shot.f, shot.apex[0], shot.apex[1]);
+    return { C: shot.C, fwd: shot.fwd, f: shot.f, cx, cy };
+  };
+  /** The film has come in to the first screen. */
+  function land(now: number) {
+    began = true;
+    start = bornAt = now;
+    onBegin(false);
+  }
   function begin() {
     if (began || dead) return;
+    if (flight?.holds) {
+      flight.pageReady();
+      return;
+    }
     if (document.hidden) {
       waiting = true;
       return;
@@ -605,7 +652,7 @@ export function createStage({
     refresh();
   }
   function check() {
-    if (began || warming || dead) return;
+    if (began || warming || dead || asleep) return;
     const maps = earth.loaded();
     const finale = plateIn();
     const pics = shots();
@@ -617,8 +664,7 @@ export function createStage({
         (fontsIn ? SHARE.lettering : 0);
     if (part > lastPart) {
       lastPart = part;
-      window.clearTimeout(stuckTimer);
-      stuckTimer = window.setTimeout(begin, HOLD_STUCK);
+      hurry();
     }
     // What is still to come, in the order it is wanted: the Earth, then the
     // rest of the page.
@@ -639,15 +685,19 @@ export function createStage({
     refresh();
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
-        const hold = holdFor();
+        const hold = flight?.holds ? 0 : holdFor();
         if (hold > 0) window.setTimeout(begin, hold);
         else begin();
       }),
     );
   }
-  const holdTimer = window.setTimeout(begin, HOLD_MOST);
+  let holdTimer = 0;
+  let stuckTimer = 0;
   let lastPart = 0;
-  let stuckTimer = window.setTimeout(begin, HOLD_STUCK);
+  const hurry = () => {
+    window.clearTimeout(stuckTimer);
+    stuckTimer = window.setTimeout(begin, HOLD_STUCK);
+  };
   // A layer of the finale image has arrived, or failed. If the opening has
   // already started without it, a fresh frame lets it show.
   const onPlate = () => {
@@ -685,12 +735,30 @@ export function createStage({
     if (!dead) refresh();
     check();
   });
+  const wake = () => {
+    if (dead) return;
+    asleep = false;
+    holdTimer = window.setTimeout(begin, HOLD_MOST);
+    hurry();
+    frame(performance.now());
+    rehearse();
+    check();
+  };
+  if (still || !earth.ok) flight?.giveUp();
+  const name = () => {
+    firstView();
+    return rise();
+  };
+  flight?.join({ end: firstView, name, open: begin, fetched: earth.fetched() });
   // The finale image is fetched now, with the rest, and after the maps have
   // been asked for: they are what the first screen needs.
-  needPlate();
-  frame(performance.now());
-  rehearse();
-  check();
+  if (!asleep) {
+    needPlate();
+    wake();
+  } else {
+    flight!.lead().then(() => dead || needPlate());
+    flight!.whenAtRest().then(wake);
+  }
 
   return {
     redraw() {
@@ -700,6 +768,7 @@ export function createStage({
     arrived: check,
     destroy() {
       dead = true;
+      flight?.join(null);
       cancelAnimationFrame(raf);
       window.clearTimeout(holdTimer);
       window.clearTimeout(stuckTimer);

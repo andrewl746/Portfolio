@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { laid, theFlight } from "@/lib/intro/gate";
 
 type Star = {
   // Position as a fraction of the canvas, so a resize rescales the field
@@ -135,6 +136,19 @@ function stillField(width: number, height: number): Star[] {
   return stars;
 }
 
+// The film that opens the page (lib/intro) ends under this same sky, so its
+// stars are put where the film has them.
+function filmField(width: number, height: number): Star[] {
+  const { film } = theFlight;
+  const { k, x, y } = laid(film, width, height, theFlight.end()).there;
+  return stillField(film.W, film.H).map((s) => ({
+    ...s,
+    x: (x + s.x * film.W * k) / width,
+    y: (y + s.y * film.H * k) / height,
+    r: s.r * k,
+  }));
+}
+
 // A pass runs roughly along the screen's diagonal (give or take 20°), in any
 // of the four directions, through a random point near the middle. That keeps
 // most of its length on screen on a wide desktop and a tall phone alike.
@@ -226,6 +240,7 @@ export default function Starfield({ variant = "classic" }: { variant?: "classic"
     // Nothing moves in the still sky, or for anyone who asked for less motion.
     const still =
       variant === "still" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const filmed = variant === "still" && theFlight.holds;
     let stars: Star[] = [];
     let raf = 0;
     let width = 0;
@@ -293,7 +308,7 @@ export default function Starfield({ variant = "classic" }: { variant?: "classic"
       if (widthChanged || stars.length === 0) {
         stars =
           variant === "still"
-            ? stillField(width, height)
+            ? (filmed && theFlight.holds ? filmField : stillField)(width, height)
             : width < COMPACT_WIDTH
               ? compactField(width, height)
               : wideField(width, height);
@@ -326,8 +341,18 @@ export default function Starfield({ variant = "classic" }: { variant?: "classic"
     observer.observe(canvas);
     document.addEventListener("visibilitychange", onVisibility);
     if (!still) raf = requestAnimationFrame(loop);
+    // Where the film's sky lies is known for certain once the lettering is in.
+    let gone = false;
+    if (filmed) {
+      theFlight.whenReady().then((up) => {
+        if (!up || gone) return;
+        width = 0;
+        resize();
+      });
+    }
 
     return () => {
+      gone = true;
       cancelAnimationFrame(raf);
       observer.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
