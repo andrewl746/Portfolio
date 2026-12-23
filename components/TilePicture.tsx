@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import ProjectShot from "@/components/ProjectShot";
-import { load } from "@/lib/recordings";
+import { ahead, load } from "@/lib/recordings";
 
 // Wider than it is shown, on purpose. A picture is drawn sharpest from a copy
 // about one and a half times its size, and this has a browser take the 480
@@ -16,8 +16,12 @@ const SIZES = "(min-width: 560px) 354px, 122px";
  *
  * Both come at two sizes, `src` and -480 or -800. A recording made for a card
  * breaks up at this size, since a browser drops most of its pixels.
+ *
+ * It has to move at once, or it looks broken. So the recordings are fetched
+ * before a mouse gets here, and one that starts on a standstill is played
+ * `from` where something moves in it, s.
  */
-export default function TilePicture({ src, moves }: { src: string; moves: boolean }) {
+export default function TilePicture({ src, moves, from = 0 }: { src: string; moves: boolean; from?: number }) {
   const ref = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
@@ -29,14 +33,22 @@ export default function TilePicture({ src, moves }: { src: string; moves: boolea
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let over = false;
     let rewind = 0;
+    // The size the browser took for the picture, so the one turns into the
+    // other with nothing getting softer.
+    const file = () => `${src}-${box.querySelector("img")?.currentSrc.includes("-800.") ? 800 : 480}.mp4`;
+    ahead(file);
+    const shown = () => {
+      if (over) box.dataset.playing = "1";
+    };
     const enter = () => {
       over = true;
       window.clearTimeout(rewind);
-      // The size the browser took for the picture, so the one turns into the
-      // other with nothing getting softer.
-      const wide = box.querySelector("img")?.currentSrc.includes("-800.");
-      load(v, `${src}-${wide ? 800 : 480}.mp4`).then(() => {
-        if (over) v.play().catch(() => {});
+      load(v, file()).then(() => {
+        if (!over) return;
+        if (v.currentTime < from) v.currentTime = from;
+        // Off a tile and straight back on, it still plays from before, and
+        // says "playing" only as it goes round again. This says so either way.
+        v.play().then(shown, () => {});
       });
     };
     const leave = () => {
@@ -45,11 +57,8 @@ export default function TilePicture({ src, moves }: { src: string; moves: boolea
       // Once the picture is back over it (styles).
       rewind = window.setTimeout(() => {
         v.pause();
-        v.currentTime = 0;
+        v.currentTime = from;
       }, 220);
-    };
-    const shown = () => {
-      if (over) box.dataset.playing = "1";
     };
     tile.addEventListener("pointerenter", enter);
     tile.addEventListener("pointerleave", leave);
@@ -60,7 +69,7 @@ export default function TilePicture({ src, moves }: { src: string; moves: boolea
       tile.removeEventListener("pointerleave", leave);
       v.removeEventListener("playing", shown);
     };
-  }, [src]);
+  }, [src, from]);
 
   return (
     <span ref={ref} className="m-tile-in">

@@ -38,8 +38,9 @@ export type Project = {
   image?: Picture;
   // Its small picture in the Overview, a closer cut of it, at the two sizes a
   // browser picks from: `src` and -480.webp or -800.webp. One that moves has
-  // an .mp4 beside each, played while the mouse is on it.
-  small: { src: string; moves: boolean };
+  // an .mp4 beside each, played while the mouse is on it, `from` where it
+  // first moves (s) if it starts on a standstill.
+  small: { src: string; moves: boolean; from?: number };
   // Turns a phrase in the description into a link, such as a claim into the
   // evidence behind it. `text` must appear in the description exactly once
   // (the build fails otherwise); `hint` tells screen readers where it goes.
@@ -120,7 +121,7 @@ export const LYNXSAT: Project = {
     "An onboard camera and a Raspberry Pi 5 run an AI vision model that keeps the cube pointed at a scale model of the rocket stage that Japan’s ADRAS-J spacecraft inspected in 2024. Similar to the neural network, the vision model is processed entirely on the cube, with nothing sent to a computer.",
   ],
   tech: ["C++", "Python", "PyTorch", "Stable-Baselines3", "YOLO", "NCNN"],
-  small: { src: "/projects/small/lynxsat", moves: true },
+  small: { src: "/projects/small/lynxsat", moves: true, from: 0.85 },
 };
 
 export const FLAGSHIP: Project = {
@@ -150,7 +151,7 @@ export const FLAGSHIP: Project = {
     alt: "Nebulosity’s map of how the folders in VS Code’s source depend on each other",
     recording: "/projects/nebulosity-map-v6.mp4",
   },
-  small: { src: "/projects/small/nebulosity", moves: true },
+  small: { src: "/projects/small/nebulosity", moves: true, from: 1 },
 };
 
 export const PROJECTS: Project[] = [

@@ -35,7 +35,7 @@ export default async function Overview() {
                     of the tab order and of what is read aloud. */}
                 <a className="m-tile-pic" data-drag={p.name} href={`#${slug(p.name)}`} tabIndex={-1} aria-hidden="true">
                   <ViewfinderLock className="m-tile-frame">
-                    <TilePicture src={p.small.src} moves={p.small.moves} />
+                    <TilePicture {...p.small} />
                   </ViewfinderLock>
                 </a>
                 <a className="m-ul m-tile-name" href={`#${slug(p.name)}`}>

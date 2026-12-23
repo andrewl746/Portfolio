@@ -3,16 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import ProjectShot from "@/components/ProjectShot";
 import type { Picture } from "@/lib/content";
-import { load } from "@/lib/recordings";
+import { ahead, load } from "@/lib/recordings";
 
 /**
  * A project's picture as a link to its app. Where there is a recording of the
  * app, it plays in place of the picture while that is in view.
  *
  * A recording starts and ends on the picture, so nothing jumps when it takes
- * over. It is fetched only as its card comes near, plays only while the
- * picture is on screen, and never starts by itself for anyone who has asked
- * for less motion or less data. The button stops and starts it.
+ * over. It is there before anybody gets to it, plays only while the picture is
+ * on screen, and for anyone who has asked for less motion or less data it is
+ * neither fetched nor started by itself. The button stops and starts it.
  */
 export default function LivePicture({
   picture: { src, alt, recording, credit },
@@ -41,6 +41,7 @@ export default function LivePicture({
     const shy =
       window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
       (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+    if (!shy) ahead(() => recording);
     let near = false;
     let seen = false;
     let asked = false;

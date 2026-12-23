@@ -115,6 +115,8 @@ export class Flight {
   private page: Page | null = null;
   private ready = false;
   private rested = false;
+  /** One that was called off has faded away. */
+  private faded = Promise.resolve();
   private told: (() => void)[] = [];
 
   constructor() {
@@ -146,21 +148,22 @@ export class Flight {
     this.tell();
   }
 
-  /** The film has the line to itself until all of it is in, or enough: this resolves then, for whatever large the page still has to fetch. At once where there is none. */
-  async lead() {
+  /** The film has the line to itself until all of it is in, or enough: this resolves then, for whatever large the page still has to fetch. At once where there is none. With `all` enough won't do. */
+  async lead(all = false) {
     const video = this.holds ? document.querySelector<HTMLVideoElement>(".intro video") : null;
     const wait = () => {
       if (!video || !this.holds) return false;
       const { buffered, currentTime, duration, ended } = video;
       const got = buffered.length ? buffered.end(buffered.length - 1) : 0;
-      return !ended && (currentTime < ALONE || (got - currentTime < AHEAD && !(got > duration - 0.2)));
+      return !ended && (currentTime < ALONE || ((all || got - currentTime < AHEAD) && !(got > duration - 0.2)));
     };
     while (wait()) await new Promise((done) => window.setTimeout(done, 100));
   }
 
-  /** And it has the graphics chip to itself until it has come to rest: this resolves then, for all that would have made it stumble. At once where there is none. */
+  /** And it has the graphics chip to itself until it has come to rest, or, called off, until it has faded: this resolves then, for all that would have made it stumble. At once where there is none. */
   async whenAtRest() {
     while (this.holds && !this.rested) await new Promise<void>((done) => this.told.push(done));
+    if (!this.rested) await this.faded;
   }
 
   // --- the film's side -----------------------------------------------------------------
@@ -213,7 +216,12 @@ export class Flight {
     const all = ["m-flight", "m-rolling", "m-rest", "m-up", "m-flight-out"];
     if (!slowly) return h.remove(...all);
     h.add("m-flight-out");
-    window.setTimeout(() => h.remove(...all), 450);
+    this.faded = new Promise((done) =>
+      window.setTimeout(() => {
+        h.remove(...all);
+        done();
+      }, 330),
+    );
   }
 
   private tell() {

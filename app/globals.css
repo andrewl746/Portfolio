@@ -319,6 +319,9 @@ html:not(.js) .typewriter-caret {
   --title-size: clamp(3.75rem, 11vw, 10.5rem);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --serif: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  /* How long the loading line takes to go. Nothing of the page comes in
+     before it has. */
+  --line-out: 0.12s;
   /* Projects are wider than the reading column on wide screens, and 100vw
      counts the scrollbar; nothing may widen the page into a sideways scroll. */
   overflow-x: clip;
@@ -343,7 +346,7 @@ html:not(.js) .typewriter-caret {
 /* The Earth stays out of sight while the opening waits for its maps, then
    fades in just before it plays (EARTH_IN in lib/earth/stage.ts). */
 .coast[data-scene="on"] .scene-earth,
-.coast[data-scene="on"] .scene-plate-frame { transition: opacity 0.45s ease-out; }
+.coast[data-scene="on"] .scene-plate-frame { transition: opacity 0.45s ease-out var(--line-out); }
 
 .coast[data-scene="wait"] .scene-earth,
 .coast[data-scene="wait"] .scene-plate-frame { opacity: 0; }
@@ -409,7 +412,7 @@ html:not(.js) .typewriter-caret {
   animation: scene-loading-in 0.3s ease-out both;
 }
 
-.coast[data-scene="on"] .scene-loading { transition: opacity 0.25s ease-out; }
+.coast[data-scene="on"] .scene-loading { transition: opacity var(--line-out) ease-out; }
 
 @keyframes scene-loading-in {
   from { opacity: 0; }
@@ -1428,7 +1431,7 @@ html:has(.coast[data-scene="wait"]):root body {
   overscroll-behavior: none;
 }
 html:has(.coast[data-scene="wait"]):root body { touch-action: none; }
-html:root .coast[data-scene="on"] > .topbar { animation: m-bar-in 0.3s cubic-bezier(0.23, 1, 0.32, 1) both; }
+html:root .coast[data-scene="on"] > .topbar { animation: m-bar-in 0.3s cubic-bezier(0.23, 1, 0.32, 1) var(--line-out) both; }
 @keyframes m-bar-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   html:root .coast[data-scene="on"] > .topbar { animation: none; }
@@ -1454,11 +1457,6 @@ html.m-due:root .coast:is(:not([data-scene]), [data-scene="wait"]) .scene-loadin
   transition: opacity 0.3s ease-out;
 }
 
-html:root .coast:is(:not([data-scene]), [data-scene="wait"]) > .starfield { opacity: 0; }
-html.m-due:root .coast:is(:not([data-scene]), [data-scene="wait"]) > .starfield {
-  opacity: 1;
-  transition: opacity 0.3s ease-out;
-}
 /* Where the line goes on to become the Earth's edge it is there from the first
    moment, so the screen is never only black. Its words still wait. */
 @media (prefers-reduced-motion: no-preference) {
@@ -1466,12 +1464,14 @@ html.m-due:root .coast:is(:not([data-scene]), [data-scene="wait"]) > .starfield 
   html.js:root:not(.m-due) .scene-loading-text { opacity: 0; }
 }
 html:root .scene-loading-text { font-size: 13px; letter-spacing: 0; text-transform: none; transition: opacity 0.3s ease-out; }
-html:root .coast[data-scene="on"] > .starfield { transition: opacity 0.45s ease-out; }
 @starting-style {
-  html.m-due:root .coast:is(:not([data-scene]), [data-scene="wait"]) .scene-loading, html.m-due:root .coast:is(:not([data-scene]), [data-scene="wait"]) > .starfield { opacity: 0; }
+  html.m-due:root .coast:is(:not([data-scene]), [data-scene="wait"]) .scene-loading { opacity: 0; }
 }
+/* After a film that was called off it waits for the last of that to fade. */
+html.m-flight-out:root .coast:is(:not([data-scene]), [data-scene="wait"]) .scene-loading { opacity: 0; transition: none; }
 
 @media (prefers-reduced-motion: reduce) {
+  html:root .coast { --line-out: 0s; }
   html:root .coast .scene-loading,
   html:root .coast > .starfield { transition: none !important; }
 }
@@ -2346,34 +2346,41 @@ html:not(.js) .m-testbed-stage,
 html:not(.js) .m-demo,
 html:not(.js) .m-live-stop { display: none; }
 
-/* While the page loads it looks the same wherever it opens: dark, with the
-   stars and the loading line once the wait runs long. Opened partway down,
-   by a link to a section or a reload there, the sections would show around
-   the line, so they wait out of sight as the first screen's words do and come
-   in with the Earth. If the scene never starts they show themselves after a
-   few seconds, as the first screen does, and without scripts they never hide. */
+/* While the page loads it looks the same wherever it opens: the loading line
+   on the dark, and nothing else. The stars, the satellites and Waterloo's pin
+   wait out of sight with the first screen's words and the sections. The line
+   goes, and only then do they come in, the pin once the Earth it stands on is
+   there. If the scene never starts the page shows itself after a few seconds,
+   and without scripts it never hides. */
+html:root .coast:not([data-scene]) > .starfield { opacity: 0; animation: m-late-show 0.4s ease-out 4s forwards; }
+html:root .coast[data-scene="wait"] > .starfield,
+.coast[data-scene="wait"] :is(.scene-face, .m-scene-layer) { opacity: 0; }
+html:root .coast[data-scene="on"] > .starfield { transition: opacity 0.45s ease-out var(--line-out); }
+.coast[data-scene="on"] .m-scene-layer { transition: opacity 0.45s ease-out 0.5s; }
 html.js:root .coast:not([data-scene]) :is(.page, .end) {
   opacity: 0;
   visibility: hidden;
   animation: m-late-show 0.4s ease-out 4s forwards;
 }
-html.js:root .coast[data-scene="on"] :is(.page, .end) { transition: opacity 0.45s ease-out; }
+html.js:root .coast[data-scene="on"] :is(.page, .end) { transition: opacity 0.45s ease-out var(--line-out); }
 
 /* Everything the opening brings in is drawn once before it plays, too faint
    to see: the bar, the first screen's words and name, and the sections under
    it. By the time they come in the browser has drawn their kind before, and
    doesn't stop to work out how (rehearse, lib/earth/stage.ts). */
-html:root .coast[data-scene="wait"] > .topbar,
-html.js:root .coast[data-scene="wait"] :is(.page, .end) { opacity: 0.004; }
+html.js:root .coast[data-scene="wait"] :is(.page, .end) { opacity: 0.001; }
+/* (Any fainter and Chrome leaves the bar's blur out. Its words make up for it.) */
+html:root .coast[data-scene="wait"] > .topbar { opacity: 0.004; }
+html:root .coast[data-scene="wait"] > .topbar > * { opacity: 0.25; }
 html:root .coast[data-scene="wait"] > .topbar {
   /* What it gets once the page moves. */
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
 }
 /* (The scene sets these two itself, so they need the last word.) */
-html:root .coast[data-scene="wait"] :is(.hero-text, .hero-shade) { opacity: 0.004 !important; }
+html:root .coast[data-scene="wait"] :is(.hero-text, .hero-shade) { opacity: 0.001 !important; }
 html:root .coast[data-scene="wait"] :is(.hero-text, .hero-name, .hero-name-front) { visibility: visible !important; }
-html:root .coast[data-scene="wait"] :is(.hero-name, .hero-name-front) { opacity: 0.004 !important; }
+html:root .coast[data-scene="wait"] :is(.hero-name, .hero-name-front) { opacity: 0.001 !important; }
 /* A copy of what is hardest to draw, put up only for that. */
 .m-dry { position: fixed; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
 
@@ -2845,13 +2852,14 @@ html.m-behind .intro-reel > div { animation: none !important; }
    it takes over. */
 .intro-reel :is(video, img) { opacity: 0.995; }
 .intro-reel img { will-change: transform; }
-/* The page behind it isn't even painted until the film has come to rest, which
-   would make it stumble. */
-html.m-flight:not(.m-rest, .m-flight-out) .coast { opacity: 0; }
+/* The page behind it isn't even painted until the film has come to rest, or
+   has faded if it was called off: that would make it stumble. */
+html.m-flight:not(.m-rest) .coast { opacity: 0; }
 /* So is all that comes in after the name, as good as invisible and where it
    will be: a browser's first go at each kind of drawing holds everything up,
    and would do so while the name rises. */
-html.m-rest:root .coast[data-scene="on"] :is(.scene-earth, .scene-plate-frame, .starfield, .page, .end) { transition: none; }
+html.m-rest:not(.m-flight-out):root .coast { --line-out: 0s; }
+html.m-rest:root .coast[data-scene="on"] :is(.scene-earth, .scene-plate-frame, .m-scene-layer, .starfield, .page, .end) { transition: none; }
 html.m-rest:not(.m-up):root .coast[data-scene="on"] > .topbar { opacity: 0.004; animation: none; }
 html.m-rest:not(.m-up):root .coast[data-scene="on"] :is(.hero-text, .hero-shade) { opacity: 0.004 !important; visibility: visible !important; }
 /* The page's own name stays out of sight under the one that came up over the
@@ -2999,4 +3007,4 @@ html.m-rolling .intro[data-name] .intro-rise { visibility: visible; opacity: 1; 
 }
 
 /* Skipped, or not coming after all: it fades off whatever the page has got to. */
-html.m-flight-out .intro { opacity: 0; pointer-events: none; transition: opacity 0.4s ease-out; }
+html.m-flight-out .intro { opacity: 0; pointer-events: none; transition: opacity 0.3s ease-out; }

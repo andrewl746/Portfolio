@@ -60,6 +60,8 @@ const NEXT_AFTER = 5;
 const HOLD_MOST = 10000;
 const HOLD_STUCK = 4000;
 const EARTH_IN = 450;
+/** Everything can be there while the browser is still behind with drawing it, most of all where a film that was called off has only just made way for the page, and the opening's first moments would be missed. It starts once so many frames in a row took no longer than this, ms, or this long after it could have at the most, ms. */
+const STEADY = { frames: 3, each: 40, most: 500 };
 /** How much of the loading line each of those is, roughly as the bytes go:
  *  the maps are most of them. Without WebGL the finale image is the Earth,
  *  and takes the maps' share as well as its own. */
@@ -565,8 +567,8 @@ export function createStage({
   };
 
   // --- Starting -------------------------------------------------------------------------
-  // The opening is held back, with only the stars showing, until what the
-  // page shows is here: the Earth's maps (each one stalls a frame as it goes
+  // The opening is held back, with only the loading line showing, until what
+  // the page shows is here: the Earth's maps (each one stalls a frame as it goes
   // up to the graphics chip), the typeface the name is set in, a couple of
   // frames drawn with them, and the page's pictures (the project screenshots
   // and the finale image), so that nothing is fetched once the page has
@@ -684,10 +686,18 @@ export function createStage({
     warming = true;
     refresh();
     requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        const hold = flight?.holds ? 0 : holdFor();
-        if (hold > 0) window.setTimeout(begin, hold);
-        else begin();
+      requestAnimationFrame((then) => {
+        if (flight?.holds) return begin();
+        const hold = holdFor();
+        let was = then;
+        let inTime = 0;
+        const look = (now: number) => {
+          inTime = now - was < STEADY.each ? inTime + 1 : 0;
+          was = now;
+          if ((now - then >= hold && inTime >= STEADY.frames) || now - then > hold + STEADY.most) begin();
+          else requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
       }),
     );
   }

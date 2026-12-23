@@ -116,9 +116,9 @@ export default function LynxSat() {
     <>
       <div ref={stageRef} data-shot="wait" className="project-shot viewfinder mt-5 max-w-2xl p-2 m-testbed-stage">
         <div className="m-testbed-view">
-          {/* The model's own first picture, for whoever gets here before it is built. */}
+          {/* The model's own first picture, for whoever gets here before it is built. Fetched with the page, as every picture on it is. */}
           {/* eslint-disable-next-line @next/next/no-img-element -- one small file, see-through as the canvas is */}
-          <img className="m-testbed-still" src="/lynxsat/still.webp" alt="" width={1200} height={749} loading="lazy" decoding="async" />
+          <img className="m-testbed-still" src="/lynxsat/still.webp" alt="" width={1200} height={749} decoding="async" />
           <canvas
             className="m-testbed-canvas"
             role="img"
