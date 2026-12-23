@@ -2573,7 +2573,10 @@ html.m-rest .intro:not([data-name]) ~ .coast[data-scene="on"] > .topbar { animat
    still fading as the film went, and shone through it for a fifth of a second.
    If the film is called off as late as this it is wanted after all. */
 html.m-rest:not(.m-flight-out):root .coast .scene-loading { opacity: 0; transition: none; }
-html.m-rolling .intro-reel img { opacity: 0; transition: opacity 0.16s linear; }
+/* The first picture goes in one cut, once the film has surely reached the
+   screen. The film is pulling back by then, so in a fade everything would be
+   there twice. */
+html.m-rolling .intro-reel img { opacity: 0; transition: opacity 0s 0.03s; }
 /* What lies over it fades later on, and is ready for that from the start. */
 .intro-name, .intro-skip { opacity: 0.995; will-change: opacity; }
 .intro[data-up] .intro-reel video { opacity: 0; transition: opacity 0.18s linear; }
