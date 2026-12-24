@@ -10,7 +10,7 @@ export const NAMES = ["summer", "perseids", "canada", "fall", "halloween", "wint
 export type Name = (typeof NAMES)[number];
 
 /** What the page opens with. "calendar" goes by the day, with each holiday up for a week or two around its own. */
-export const SHOWN: Name | "calendar" = "christmas";
+export const SHOWN: Name | "calendar" = "perseids";
 
 export const DAYS: { every: [Name, number, number][]; moon: Record<number, [number, number]>; plain: [Name, number][] } = {
   /** The days each is up for, month then day, first and last. */
