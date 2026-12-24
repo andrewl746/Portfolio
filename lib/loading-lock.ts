@@ -13,9 +13,10 @@
 //   itself again, so Back after a jump goes to where the visitor jumped from.
 // - A flick on a trackpad goes on sending wheel events for a second or so.
 //   One begun under the lock would scroll the page as the lock lifted, so
-//   its run is swallowed until it pauses.
+//   its run is swallowed until it pauses. Somebody who is still scrolling by
+//   hand is another matter: the page goes with them a moment after it opens.
 // - A scroll key held down under the lock goes on repeating. Its repeats are
-//   swallowed until the key is let go.
+//   swallowed for that same moment, or until the key is let go.
 //
 // A finger put down under the lock never scrolls: touch-action is fixed when
 // the finger lands. The listeners are taken off once the page is free, since
@@ -24,8 +25,30 @@
 const SCROLL_KEYS = new Set([" ", "PageDown", "PageUp", "End", "Home", "ArrowDown", "ArrowUp"]);
 /** Without a wheel event for this long, a flick's run has ended, ms. */
 const RUN_GAP = 180;
-/** How long after the lock lifts anything begun under it can still be swallowed, ms. */
+/** How long after the lock lifts a flick begun under it can still be swallowed, ms. */
 const SETTLE = 2500;
+/** And somebody who just goes on scrolling, ms: time to see that the page has opened. */
+const GRACE = 250;
+/** A flick left to itself slows to about two thirds in this long, ms. */
+const STRETCH = 150;
+/** Slower than this its whole pixels are too few to tell that by, px a ms. */
+const SLOW = 0.25;
+
+/** A run of wheel events: when each was made, ms, and how far the run had gone by then, px. */
+type Run = { t: number; far: number }[];
+
+/** Whether a run is being kept up by hand, one swipe after another or a wheel that is still being turned. A flick that coasts only ever slows down, once it is over its first stretch. This goes by the events' own times, as a page that was busy gets them late and several in one. */
+function keptUp(run: Run) {
+  // Three stretches back from the last event, each from one event to another.
+  const marks = run.slice(-1);
+  for (let i = run.length - 2; i >= 0 && marks.length < 4; i--) {
+    if (marks[marks.length - 1].t - run[i].t >= STRETCH) marks.push(run[i]);
+  }
+  if (marks.length < 4) return false;
+  const speed = (i: number) => (marks[i].far - marks[i + 1].far) / (marks[i].t - marks[i + 1].t);
+  // (against the faster of the two before: events that were held up on their way leave a gap, and then come in a rush)
+  return speed(0) >= SLOW && speed(0) >= 0.9 * Math.max(speed(1), speed(2));
+}
 
 declare global {
   interface Window {
@@ -57,10 +80,12 @@ export function startLoadingLock(coast: HTMLElement): () => void {
 
   // "locked" while loading, "settle" just after, then "free".
   let phase: "locked" | "settle" | "free" = "free";
-  let lastWheel = -1e9;
-  // A wheel run begun under the lock is still going.
-  let wheelRun = false;
-  let settleEnd = 0;
+  let lifted = 0;
+  // The wheel run that was begun under the lock and is still going, when the
+  // page last heard of it, and how often it has looked since and heard nothing.
+  let run: Run = [];
+  let heard = 0;
+  let quiet = 0;
   // Scroll keys pressed under the lock and not yet let go.
   const held = new Set<string>();
   const opts = { capture: true, passive: false } as const;
@@ -68,17 +93,20 @@ export function startLoadingLock(coast: HTMLElement): () => void {
 
   const onWheel = (e: WheelEvent) => {
     const now = performance.now();
-    if (phase === "locked") {
-      lastWheel = now;
-      wheelRun = true;
-      e.preventDefault();
-    } else if (wheelRun && now - lastWheel < RUN_GAP && now < settleEnd) {
-      lastWheel = now;
-      e.preventDefault();
-    } else {
-      wheelRun = false;
-      release();
+    const last = run[run.length - 1];
+    // (a pause by both clocks: what was made while the page was busy comes as one event, late)
+    if (last && e.timeStamp - last.t >= RUN_GAP && now - heard >= RUN_GAP) run = [];
+    if (phase === "locked" || run.length || e.timeStamp < lifted) {
+      run.push({ t: e.timeStamp, far: (run.length ? last.far : 0) + Math.abs(e.deltaY) });
+      heard = now;
+      quiet = 0;
+      if (phase === "locked" || (now < lifted + SETTLE && !(now >= lifted + GRACE && keptUp(run)))) {
+        e.preventDefault();
+        return;
+      }
+      run = [];
     }
+    release();
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (!SCROLL_KEYS.has(e.key)) return;
@@ -87,7 +115,7 @@ export function startLoadingLock(coast: HTMLElement): () => void {
     if (phase === "locked") {
       held.add(e.key);
       e.preventDefault();
-    } else if (e.repeat && held.has(e.key)) e.preventDefault();
+    } else if (e.repeat && held.has(e.key) && performance.now() < lifted + GRACE) e.preventDefault();
     else {
       held.delete(e.key);
       release();
@@ -112,11 +140,10 @@ export function startLoadingLock(coast: HTMLElement): () => void {
   /** Takes the listeners off once the page is free and nothing begun under the lock is left. */
   function release(force = false) {
     if (phase === "locked") return;
-    const now = performance.now();
-    if (wheelRun && now - lastWheel >= RUN_GAP) wheelRun = false;
-    if (!force && now < settleEnd && (wheelRun || held.size)) return;
+    if (quiet > 3) run = [];
+    if (!force && (run.length || held.size)) return;
     phase = "free";
-    wheelRun = false;
+    run = [];
     held.clear();
     window.clearTimeout(timer);
     unlisten();
@@ -128,6 +155,7 @@ export function startLoadingLock(coast: HTMLElement): () => void {
     const now = locked();
     if (now && phase !== "locked") {
       phase = "locked";
+      window.clearTimeout(timer);
       try {
         history.scrollRestoration = "manual";
       } catch {}
@@ -137,12 +165,16 @@ export function startLoadingLock(coast: HTMLElement): () => void {
       window.addEventListener("keyup", onKeyUp, opts);
     } else if (!now && phase === "locked") {
       phase = "settle";
-      settleEnd = performance.now() + SETTLE;
+      lifted = performance.now();
+      quiet = 0;
       toTop();
       delete window.introPlace;
-      // Checked again, as a run could end without another event to notice it.
+      // Looked at again and again, as a run can end without another event to
+      // notice it by. (Not by the clock: after the page was busy there may be
+      // some still to come.)
       const tick = () => {
-        release(performance.now() >= settleEnd);
+        quiet += 1;
+        release(performance.now() >= lifted + SETTLE);
         if (phase !== "free") timer = window.setTimeout(tick, 60);
       };
       timer = window.setTimeout(tick, 60);
