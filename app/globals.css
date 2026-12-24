@@ -122,8 +122,30 @@ html {
   box-shadow: 1px 0 0 rgba(224, 69, 95, 0.15);
 }
 
-/* Viewfinder corner brackets around project screenshots, drawn as eight
-   background gradients on a pseudo-element: no extra elements are needed,
+/* Every fade in a background is a tiny picture, stretched to size, and none is
+   a gradient (but for one that only a page without WebGL has). The first
+   gradient on a page has a browser that is new here stop the whole screen for a
+   quarter of a second, to work out how to draw one (Chrome on Windows above
+   all). Pictures it can draw already. These are the ember rule's fade, and
+   fades of the background colour. */
+:root {
+  --px-ember: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN44Bo/EwAFqwIeHs0dHwAAAABJRU5ErkJggg=="); /* at 0.6 */
+  /* 0.8 to 0.36 over the first 28% of the way, and on at that */
+  --fade-line: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMgAAAABCAYAAACbv+HiAAAAG0lEQVR42mN84Bp/moGB4d8wxv8ZRsEoIBMAAIJAOeKPYWrBAAAAAElFTkSuQmCC");
+  /* 0 to 0.8 over the first 28%, down again over the last 28% */
+  --fade-band: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAEACAYAAAByPhyYAAAAOklEQVR42u3MoRUAIAwD0WsQYNh/2gIG28IANd9cXuhjmoAWobR+TOrgVhNAUfyxBSwBHpFXr4PX5AChcEocFsyUrwAAAABJRU5ErkJggg==");
+  /* 0 at the top, 0.85 at 70%, all of it at the bottom */
+  --fade-foot: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAEACAYAAAByPhyYAAAAKElEQVR42mNg5+BlZGJgYMBGMJEiwUQVU4ap8aPeGjUerwTDKGtAWABlRQMaPEk5YwAAAABJRU5ErkJggg==");
+  /* round the lower left corner: 0.85 there, 0.6 at 40% of the way to the far sides, 0 at those */
+  --fade-corner: url("data:image/png;base64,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");
+  /* Goes under each fade, too faint to see. Where one picture is all there is
+     in a layer, Chrome draws it at its own size and stretches that, and one
+     that is a pixel wide comes out smeared. */
+  --fade-under: rgb(7 8 13 / 0.004);
+}
+
+/* Viewfinder corner brackets around project screenshots: a pseudo-element of
+   one plain colour, cut to its four corners. No extra elements are needed,
    and the brackets can move without the screenshot moving. */
 .viewfinder {
   position: relative;
@@ -137,16 +159,23 @@ html {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background:
-    linear-gradient(var(--corner), var(--corner)) top left / var(--len) var(--w),
-    linear-gradient(var(--corner), var(--corner)) top left / var(--w) var(--len),
-    linear-gradient(var(--corner), var(--corner)) top right / var(--len) var(--w),
-    linear-gradient(var(--corner), var(--corner)) top right / var(--w) var(--len),
-    linear-gradient(var(--corner), var(--corner)) bottom left / var(--len) var(--w),
-    linear-gradient(var(--corner), var(--corner)) bottom left / var(--w) var(--len),
-    linear-gradient(var(--corner), var(--corner)) bottom right / var(--len) var(--w),
-    linear-gradient(var(--corner), var(--corner)) bottom right / var(--w) var(--len);
-  background-repeat: no-repeat;
+  background: var(--corner);
+}
+
+/* Each corner is a loop of its own. The cut goes from one to the next along the
+   edge and all the way back, so nothing between them is left standing. */
+.viewfinder::before,
+.viewfinder::after,
+.m-drag > div::before {
+  --far: calc(100% - var(--len));
+  --edge: calc(100% - var(--w));
+  clip-path: polygon(
+    0 0, var(--len) 0, var(--len) var(--w), var(--w) var(--w), var(--w) var(--len), 0 var(--len), 0 0,
+    100% 0, 100% var(--len), var(--edge) var(--len), var(--edge) var(--w), var(--far) var(--w), var(--far) 0, 100% 0,
+    100% 100%, var(--far) 100%, var(--far) var(--edge), var(--edge) var(--edge), var(--edge) var(--far), 100% var(--far), 100% 100%,
+    0 100%, 0 var(--far), var(--w) var(--far), var(--w) var(--edge), var(--len) var(--edge), var(--len) 100%, 0 100%,
+    100% 100%, 100% 0
+  );
 }
 
 /* The same brackets at full ember, shown only for the flash below. */
@@ -506,12 +535,7 @@ html {
   z-index: -1;
   width: min(100%, 880px);
   height: 30%;
-  background: radial-gradient(
-    ellipse 100% 100% at 0% 100%,
-    rgba(7, 8, 13, 0.85) 0%,
-    rgba(7, 8, 13, 0.6) 40%,
-    rgba(7, 8, 13, 0) 100%
-  );
+  background: var(--fade-corner) 0 0 / 100% 100% no-repeat var(--fade-under);
   will-change: opacity; /* so that it is drawn once, however strong it is */
 }
 
@@ -731,7 +755,7 @@ html:not(.js) .hero-pin {
   bottom: 0;
   z-index: 8;
   height: 24vh;
-  background: linear-gradient(to top, var(--void) 0%, rgba(7, 8, 13, 0.85) 30%, rgba(7, 8, 13, 0) 100%);
+  background: var(--fade-foot) 0 0 / 100% 100% no-repeat var(--fade-under);
   pointer-events: none;
 }
 
@@ -784,13 +808,7 @@ html:not(.js) .hero-pin {
     right: calc(-1 * var(--gutter));
     top: -56px;
     bottom: -72px;
-    background: linear-gradient(
-      to bottom,
-      rgba(7, 8, 13, 0) 0%,
-      rgba(7, 8, 13, 0.8) 28%,
-      rgba(7, 8, 13, 0.8) 72%,
-      rgba(7, 8, 13, 0) 100%
-    );
+    background: var(--fade-band) 0 0 / 100% 100% no-repeat var(--fade-under);
   }
 }
 
@@ -1177,12 +1195,12 @@ html:root:root .section > .m-star {
   top: calc(var(--title-foot, 0px) - var(--fig-lift, 0px) - var(--star-size) * var(--w, 1) / var(--r, 1));
 }
 html:root { scrollbar-gutter: stable; }
-html:has(.coast[data-scene="wait"]):root,
-html:has(.coast[data-scene="wait"]):root body {
+html:not(.m-near):has(.coast[data-scene="wait"]):root,
+html:not(.m-near):has(.coast[data-scene="wait"]):root body {
   overflow: hidden;
   overscroll-behavior: none;
 }
-html:has(.coast[data-scene="wait"]):root body { touch-action: none; }
+html:not(.m-flight):has(.coast[data-scene="wait"]):root body { touch-action: none; }
 html:root .coast[data-scene="on"] > .topbar { animation: m-bar-in 0.3s cubic-bezier(0.23, 1, 0.32, 1) var(--line-out) both; }
 @keyframes m-bar-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
@@ -1420,17 +1438,16 @@ html:root:root {
   --p-rule: rgb(236 238 244 / 0.11);
   --p-ul-quiet: rgb(236 238 244 / 0.3);
   --p-node: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7'%3E%3Ccircle cx='3.5' cy='3.5' r='2.5' fill='none' stroke='%23e0455f'/%3E%3C/svg%3E");
-  --p-line: linear-gradient(90deg, rgb(var(--p-tone) / 0.8), rgb(var(--p-tone) / 0.36) 28%, rgb(var(--p-tone) / 0.36));
 }
 html:root :is(.project, .m-job, .m-awards-group, .m-about-list) {
   border-top: 0;
-  background-image: var(--p-node), var(--p-line);
+  background-image: var(--p-node), var(--fade-line);
   background-repeat: no-repeat;
   background-position: 0 0, 13px 3px;
   background-size: 7px 7px, calc(100% - 13px) 1px;
 }
 
-html:root :is(.m-testbed, .m-now) { background-image: var(--p-node-live), var(--p-line); }
+html:root :is(.m-testbed, .m-now) { background-image: var(--p-node-live), var(--fade-line); }
 html:root .coast { --p-wide: min(var(--page-w, 100vw) - 2 * var(--gutter), 86rem); }
 html:root .project-list { width: var(--p-wide); }
 html:root .section-title { margin-left: -0.045em; }
@@ -1881,7 +1898,7 @@ html:root:root .m-demo-note {
 }
 html:root:root .hero .hero-stat {
   border-left-color: transparent;
-  background: linear-gradient(rgb(224 69 95 / 0.6), rgb(224 69 95 / 0.6)) no-repeat border-box left top / 1px 100%;
+  background: var(--px-ember) no-repeat border-box left top / 1px 100%;
 }
 html:root:root .topbar-nav a[aria-current] {
   text-decoration-line: underline;
@@ -1904,6 +1921,10 @@ html:root:root ::-webkit-scrollbar-thumb {
   border: 2px solid var(--void);
   border-radius: 0;
 }
+/* (It shows at the end of the film once the page can be moved. Chrome goes by
+   the body's for the window's own.) */
+html:root:root.m-near:not(.m-free)::-webkit-scrollbar-thumb,
+html:root:root.m-near:not(.m-free) > body::-webkit-scrollbar-thumb { background: transparent; }
 html:root:root::-webkit-scrollbar-thumb:hover,
 html:root:root::-webkit-scrollbar-thumb:active,
 html:root:root ::-webkit-scrollbar-thumb:hover,
@@ -1980,27 +2001,28 @@ html:root .coast[data-scene="on"] > .starfield { transition: opacity 0.45s ease-
 .coast[data-scene="on"] .m-scene-layer { transition: opacity 0.45s ease-out 0.5s; }
 /* (The last screen by its parts: faded in as one, it would be one layer, and
    its caption and footer behind the Earth until it was done.) */
-html.js:root .coast:not([data-scene]) :is(.page, .end > *) {
+html.js:root .coast:not([data-scene]) :is(.page, .end > .section, .end-scrim, .end-foot) {
   opacity: 0;
   visibility: hidden;
   animation: m-late-show 0.4s ease-out 4s forwards;
 }
-html.js:root .coast[data-scene="on"] :is(.page, .end > *) { transition: opacity 0.45s ease-out var(--line-out); }
+html.js:root .coast[data-scene="on"] :is(.page, .end > .section, .end-scrim, .end-foot) { transition: opacity 0.45s ease-out var(--line-out); }
 
 /* Everything the opening brings in is drawn once before it plays, too faint
    to see: the bar, the first screen's words and name, and the sections under
    it. By the time they come in the browser has drawn their kind before, and
    doesn't stop to work out how (rehearse, lib/earth/stage.ts). */
-html.js:root .coast[data-scene="wait"] :is(.page, .end > *) { opacity: 0.001; }
+html.js:root .coast[data-scene="wait"] :is(.page, .end > .section, .end-scrim, .end-foot) { opacity: 0.001; }
 /* (Any fainter and Chrome leaves the bar's blur out. Its words make up for it.) */
 html:root .coast[data-scene="wait"] > .topbar { opacity: 0.004; }
-html:root .coast[data-scene="wait"] > .topbar > * { opacity: 0.25; }
+html:root .coast[data-scene="wait"] > .topbar > :is(.topbar-menu, .topbar-brand, .topbar-nav, .topbar-resume) { opacity: 0.25; }
 /* (Over the first screen it keeps its name and Resume to itself. They are
    held up by an animation that stands still, so nothing is left to fade
    when it goes.) */
 html:root .coast[data-scene="wait"] > .topbar[data-top] > :is(.topbar-brand, .topbar-resume),
 html.m-rest:root .coast[data-scene="on"] > .topbar[data-top] > :is(.topbar-brand, .topbar-resume) {
   animation: m-bar-parts 1s paused;
+  pointer-events: none; /* (nor is there anything to press) */
 }
 @keyframes m-bar-parts { from { opacity: 0.25; visibility: visible; } }
 html:root .coast[data-scene="wait"] > .topbar {
@@ -2014,74 +2036,6 @@ html:root .coast[data-scene="wait"] :is(.hero-text, .hero-name, .hero-name-front
 html:root .coast[data-scene="wait"] :is(.hero-name, .hero-name-front) { opacity: 0.001 !important; }
 /* A copy of what is hardest to draw, put up only for that. */
 .m-dry { position: fixed; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
-/* And one of each kind that only comes up further down: an underline that
-   makes room for its letters, the pictures' corner brackets with a fine line,
-   a fade to nothing, a glow. A browser that has never been here stopped for a
-   tenth of a second at each of them. They are drawn while nothing moves: under
-   the loading line, or once the film stands still at its end. */
-.m-firsts {
-  --near: #0b0c12;
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 70;
-  width: 200px;
-  height: 56px;
-  opacity: 0.004;
-  pointer-events: none;
-}
-.m-firsts i { position: absolute; top: 4px; visibility: hidden; }
-html:not(.m-flight) .coast[data-scene="wait"] ~ .m-firsts i, html.m-rest .m-firsts i { animation: m-firsts-now 0.4s; }
-@keyframes m-firsts-now { from, to { visibility: visible; } }
-.m-firsts i:nth-child(1) {
-  left: 2px;
-  font: 28px / 32px Georgia, serif;
-  color: var(--near);
-  text-decoration: underline 1px;
-  text-underline-offset: 4px;
-}
-.m-firsts i:nth-child(1)::before { content: "ap"; }
-.m-firsts i:nth-child(2) {
-  left: 50px;
-  width: 40px;
-  height: 16px;
-  background:
-    linear-gradient(var(--near), var(--near)) bottom right / 14px 1.5px no-repeat,
-    linear-gradient(90deg, var(--near), rgb(11 12 18 / 0.3) 28%, rgb(11 12 18 / 0.3)) 13px 3px / calc(100% - 13px) 1px no-repeat;
-  transform: translate(0.3px, 0.3px); /* off the pixels, as they are */
-}
-.m-firsts i:nth-child(3) {
-  left: 100px;
-  width: 40px;
-  height: 40px;
-  background: linear-gradient(#07080d, var(--near) 40%, transparent 80%, transparent);
-  opacity: 0.5;
-}
-.m-firsts i:nth-child(4) {
-  left: 160px;
-  width: 24px;
-  height: 12px;
-  box-shadow: 0 0 12px rgb(11 12 18 / 0.4);
-}
-/* What comes up with the name over the end of the film (the shade the words
-   stand on, a glow, on a phone the frosted bar) is drawn along with the film's
-   first picture, as the name is. */
-html.m-flight:not(.m-rolling) .m-firsts::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(var(--near), transparent);
-  box-shadow: 0 0 12px rgb(11 12 18 / 0.4);
-}
-@media (max-width: 767px) {
-  html.m-flight .m-firsts::before { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
-}
-@media (min-width: 1100px) {
-  html.m-flight:not(.m-rolling) .m-firsts::before {
-    background: radial-gradient(var(--near), transparent), linear-gradient(var(--near), transparent);
-  }
-}
-
 /* As the Earth's edge lights up, its fade is the scene's own
    (lib/earth/first-light.ts). On the first screen the loading line's words go
    while the line itself carries on into it. On a section it goes with them. */
@@ -2444,16 +2398,7 @@ html:root:root:root #experience .m-bullets { color: var(--text-body); }
   content: "";
   position: absolute;
   inset: -5px;
-  background:
-    linear-gradient(var(--brass), var(--brass)) top left / var(--len) var(--w),
-    linear-gradient(var(--brass), var(--brass)) top left / var(--w) var(--len),
-    linear-gradient(var(--brass), var(--brass)) top right / var(--len) var(--w),
-    linear-gradient(var(--brass), var(--brass)) top right / var(--w) var(--len),
-    linear-gradient(var(--brass), var(--brass)) bottom left / var(--len) var(--w),
-    linear-gradient(var(--brass), var(--brass)) bottom left / var(--w) var(--len),
-    linear-gradient(var(--brass), var(--brass)) bottom right / var(--len) var(--w),
-    linear-gradient(var(--brass), var(--brass)) bottom right / var(--w) var(--len);
-  background-repeat: no-repeat;
+  background: var(--brass);
 }
 .m-drag b, .m-drag span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-drag b {
@@ -2498,6 +2443,10 @@ html.m-flight .intro {
   html.m-flight .intro { --high: 100lvh; }
 }
 html.m-flight .intro[data-up] { background: none; }
+/* Whoever wants to go on can, from when the name stands on the Earth's edge:
+   what they do goes to the page under it, whose buttons and links are just
+   where the copies of them are. */
+html.m-free .intro { pointer-events: none; }
 
 /* A film, with its first moment as a picture on top until it runs
    (lib/intro/reel.ts). It fills the window, and an upright one hangs so that
@@ -2530,6 +2479,29 @@ html.m-flight .intro[data-up] { background: none; }
 }
 /* (Not before anyone is looking.) */
 html.m-behind .intro-reel > div { animation: none !important; }
+/* A small piece of frosted glass, as the bar has that comes in at the end of
+   the film, and on it an underline that makes room for its letters. The first
+   of either has a browser that is new here stop for a tenth of a second, and
+   that would be just as people start to scroll. So they are drawn here, too
+   faint to see, along with the film's first picture, and it waits for both.
+   (Drawn a moment later, they had the film skip its first few pictures.) */
+html.m-flight:not(.m-rolling) .intro::before {
+  content: "ap";
+  content: "ap" / "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: 200px;
+  height: 56px;
+  font: 28px / 48px Georgia, serif;
+  text-decoration: underline 1px;
+  text-underline-offset: 4px;
+  opacity: 0.004;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
 @media (orientation: landscape) {
   .intro-reel { --shape: 1.011111; --down: calc((var(--high) - var(--tall)) / 2); }
   .intro-reel > div { transform-origin: 49% 49%; animation: intro-reel-wide 7.5s cubic-bezier(0.16, 1, 0.3, 1) both; }
@@ -2562,8 +2534,8 @@ html.m-flight:not(.m-rest) .coast { opacity: 0; }
 /* What comes in on the first screen is as good as invisible until the film has
    gone. The name, the words and the bar came in over that, and the page's own
    take their place in one go. */
-html.m-rest:not(.m-flight-out):root .coast { --line-out: 0s; }
-html.m-rest:root .coast[data-scene="on"] :is(.scene-earth, .scene-plate-frame, .m-scene-layer, .starfield, .page, .end > *) { transition: none; }
+html.m-rest:not(.m-flight-out):root .coast > .topbar { --line-out: 0s; }
+html.m-rest:root .coast[data-scene="on"] :is(.scene-earth, .scene-plate-frame, .m-scene-layer, .starfield, .page, .end > .section, .end-scrim, .end-foot) { transition: none; }
 html.m-rest:root .coast[data-scene="on"] > .topbar { opacity: 0.004 !important; }
 html.m-rest:root .coast[data-scene="on"] :is(.hero-text, .hero-shade) { opacity: 0.004 !important; visibility: visible !important; }
 html.m-rest .intro[data-name] ~ .coast :is(.hero-name, .hero-name-front) { opacity: 0.004 !important; }
@@ -2573,6 +2545,16 @@ html.m-rest .intro:not([data-name]) ~ .coast[data-scene="on"] > .topbar { animat
    still fading as the film went, and shone through it for a fifth of a second.
    If the film is called off as late as this it is wanted after all. */
 html.m-rest:not(.m-flight-out):root .coast .scene-loading { opacity: 0; transition: none; }
+/* Somebody who goes on before the page's own Earth is there has all the rest
+   of it at once, behind the film's (lib/intro/rise.ts). */
+html.m-hurry .intro { background: none; }
+html.m-hurry:root .coast[data-scene="wait"] :is(.starfield, .page, .end > .section, .end-scrim, .end-foot) { opacity: 1; }
+html.m-hurry .m-dry { display: none; }
+/* The phone's menu opens under the page's own bar, and the two come up over the film. */
+html.m-free:has(.topbar-menu[aria-expanded="true"]) .intro { z-index: 29; }
+html.m-free:root .coast > .topbar:has(.topbar-menu[aria-expanded="true"]),
+html.m-free:root .coast > .topbar > .topbar-menu[aria-expanded="true"] { opacity: 1 !important; }
+html.m-free:root .coast > .topbar[data-top] > .topbar-menu[aria-expanded="true"] ~ :is(.topbar-brand, .topbar-nav, .topbar-resume) { opacity: 0 !important; }
 /* The first picture goes in one cut, once the film has surely reached the
    screen. The film is pulling back by then, so in a fade everything would be
    there twice. */
@@ -2738,7 +2720,7 @@ html.m-flight-out .intro { opacity: 0; pointer-events: none; transition: opacity
     --p-ul-quiet: #b9bdc9;
   }
 
-  .starfield, .scene-layer, .scene-plate, .scene-loading, .topbar, .intro, .m-firsts,
+  .starfield, .scene-layer, .scene-plate, .scene-loading, .topbar, .intro,
   .hero-name-front, .hero-shade, .hero-band::before, .end-scrim, .coast::after,
   .section-constellation, .m-star, .m-demo { display: none !important; }
 

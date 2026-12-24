@@ -148,7 +148,7 @@ function Row({ p, id, current = false }: { p: Project; id?: string; current?: bo
       data-scene="project"
       className={`project border-t border-white/8 py-7 pl-5 ${
         current
-          ? "border-l-2 border-l-ember bg-gradient-to-r from-ember/8 to-transparent"
+          ? "border-l-2 border-l-ember"
           : "border-l-2 border-l-ember/35"
       }`}
     >

@@ -31,7 +31,8 @@ export type Rise = {
   top: (time: number) => number;
   near: (time: number) => number;
   words: (time: number) => number;
-  /** When it is at the top of its move, and when all of it is at rest. */
+  /** When to the eye it stands on the Earth's edge, when it is at the top of its move, and when all of it is at rest. */
+  stands: number;
   peak: number;
   rests: number;
   /** What of it is lower than this can be in front of the Earth. */
@@ -47,12 +48,14 @@ export type Rise = {
 export type Page = {
   /** The first screen's camera for the window as it is. */
   end: () => End;
-  /** And the name's way up in it. */
-  name: () => Rise;
+  /** And the name's way up in it. Or, once that has begun, where the name and the words are with the page scrolled so far down, px. */
+  name: (y?: number) => Rise;
   /** Starts the page without a film. */
   open: () => void;
   /** All the maps its Earth needs have been fetched. */
   fetched: Promise<void>;
+  /** And so has everything else that it shows. */
+  whole: () => boolean;
 };
 
 /** What the first lines of the page set out before anything else ran (early.ts). */
@@ -88,8 +91,9 @@ export const FILMS = {
   wide: { tag: "-wide", W: 1920, H: 1376, dense: 1, codec: "avc1.640033", rate: 8e6, end: { f: 1536.3264, cx: 960, cy: 679.707871 } },
 };
 export type Film = (typeof FILMS)[keyof typeof FILMS];
-/** The one a window has. The wide one can't cover less than that at the end. (globals.css, early.ts and Intro.tsx ask in the same way: "min-aspect-ratio: 7/5".) */
-export const filmFor = (W: number, H: number): Film => (H >= W ? FILMS.tall : W < (7 / 5) * H ? FILMS.square : FILMS.wide);
+const is = (what: string) => window.matchMedia(what).matches;
+/** The one a window has. The wide one can't cover less than that at the end. (globals.css, early.ts and Intro.tsx ask in the same way. So it only has to go when the styles give it another shape, and not when a phone's bars slide away as the page is scrolled: the window is higher then, but not to them.) */
+export const filmFor = (): Film => (is("(orientation: portrait)") ? FILMS.tall : is("(min-aspect-ratio: 7/5)") ? FILMS.wide : FILMS.square);
 /** They start a little before the flight does: this moment of it, s. */
 export const FROM = -0.5;
 
@@ -119,7 +123,12 @@ export class Flight {
   covered = false;
   /** When the name set off over the end of the film, ms (rise.ts). The page's own takes over from it. 0 where the page brings it up itself. */
   named = 0;
+  /** Somebody is on their way down the page already. */
+  hurried = false;
   private page: Page | null = null;
+  /** The page has got itself ready to be let go of, and has been. */
+  private nigh = false;
+  freed = false;
   private ready = false;
   private rested = false;
   /** One that was called off has faded away. */
@@ -167,14 +176,21 @@ export class Flight {
     while (wait()) await new Promise<void>((done) => (this.told.push(done), window.setTimeout(done, 100)));
   }
 
+  /** Resolves when the page is about to be let go of (true), or when that is no longer the film's to do (false). */
+  async whenNear() {
+    while (this.holds && !this.nigh) await new Promise<void>((done) => this.told.push(done));
+    return this.nigh;
+  }
+
   /** It has come down, or is called off: the page has the line to itself. At once where there is none. */
   async whenOver() {
     while (this.holds) await new Promise<void>((done) => this.told.push(done));
   }
 
-  /** And it has the graphics chip to itself for as long as anything moves: this resolves once all is at rest, or it is called off, for whatever has to go up there. At once where there is none. */
+  /** And it has the graphics chip to itself for as long as anything moves: this resolves once all is at rest, or it is called off, for whatever has to go up there. At once where there is none. (With somebody on their way already, the page they are on goes first.) */
   async whenStill() {
     while (this.holds && !this.rested) await new Promise<void>((done) => this.told.push(done));
+    for (let i = 0; this.hurried && i < 3; i++) await new Promise((done) => requestAnimationFrame(done));
   }
 
   /** The same, and called off it has until it has faded, for all that would have made it stumble. */
@@ -199,6 +215,31 @@ export class Flight {
   /** The first screen's camera, as the page has it by now. */
   end() {
     return this.page?.end();
+  }
+
+  /** The page will be let go of in a moment. What has the browser go over all of it for that, a quarter of a second's work on a slow phone, it does now: all in it can be used again (lib/earth/coast.ts), and it is one that scrolls (globals.css). The film still lies over it, and the lock is on (lib/loading-lock.ts). */
+  near() {
+    if (!this.holds || this.nigh) return;
+    this.nigh = true;
+    document.documentElement.classList.add("m-near");
+    this.tell();
+  }
+
+  /** The name stands on the edge of the Earth, so whoever wants to go on can: the page scrolls from now on, though it is still asleep (globals.css, lib/loading-lock.ts). */
+  free() {
+    if (!this.holds) return;
+    this.near();
+    this.freed = true;
+    document.documentElement.classList.add("m-free");
+    this.tell();
+  }
+
+  /** And somebody does. They get the page at once, all but its Earth: the film has that until it is ready too (rise.ts). What the page would only try out for later waits until they pause (stage.ts). */
+  hurry() {
+    if (this.hurried || !this.freed || this.state === "off") return;
+    this.hurried = true;
+    document.documentElement.classList.add("m-hurry");
+    this.rest();
   }
 
   /** All has come to rest over the Earth, the name that came up there too. The page may be drawn from now on, behind that (globals.css). */
@@ -231,8 +272,9 @@ export class Flight {
   /** Takes the film off the screen, at once or in a moment. */
   clear(slowly: boolean) {
     const h = document.documentElement.classList;
-    const all = ["m-flight", "m-rolling", "m-rest", "m-flight-out"];
+    const all = ["m-flight", "m-rolling", "m-near", "m-free", "m-rest", "m-hurry", "m-flight-out"];
     if (!slowly) return h.remove(...all);
+    h.remove("m-near", "m-free", "m-hurry");
     h.add("m-flight-out");
     this.faded = new Promise((done) =>
       window.setTimeout(() => {
@@ -246,7 +288,7 @@ export class Flight {
     this.told.splice(0).forEach((done) => done());
   }
 
-  /** Nobody is kept waiting for long. Only time spent looking at it counts, and none of it while the film is running. (No look takes longer than a quarter of a second: a page that was asleep had nobody before it.) */
+  /** Nobody is kept waiting for long. Only time spent looking at it counts, and none of it while the film is running, or once they are on their way. (No look takes longer than a quarter of a second: a page that was asleep had nobody before it.) */
   private patience() {
     const video = document.querySelector<HTMLVideoElement>(".intro video");
     const runs = () => document.documentElement.classList.contains("m-rolling");
@@ -262,7 +304,7 @@ export class Flight {
       if (!runs()) first += seen;
       else later = t === at ? later + seen : 0;
       [was, hidden, at] = [now, document.hidden, t];
-      if (first > MOST || later > LATE) return this.giveUp();
+      if (first > MOST || (later > LATE && !this.hurried)) return this.giveUp();
       window.setTimeout(look, 200);
     };
     window.setTimeout(look, 200);

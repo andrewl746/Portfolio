@@ -8,7 +8,10 @@
 // has it (renderer.ts). Then the name settles down in front of it.
 //
 // The browser moves all this by itself, so nothing the page does can hold it
-// up. Once it is at rest the page wakes up behind it and takes its place.
+// up. Once it is at rest the page wakes up behind it and takes its place. Where
+// somebody has scrolled on before that, all of it goes along as the page's own
+// would, the film as well, down with the Earth's edge. Of that only the Earth
+// is left then: over it are the page's own stars and its sections.
 
 import { FROM, type Rise } from "./gate";
 
@@ -52,12 +55,18 @@ const RATE = 60;
 const BAR = { at: 0, takes: 0.3 };
 /** Too faint to see, but drawn, so that nothing has to be when its time comes. */
 const FAINT = 0.004;
+/** So many km over the Earth's edge nothing is left to see of the air. */
+const AIR = 180;
 
-/** Puts them where they will come in, out of sight. Returns what sends them off: they go by the film's clock, and it says when they would have set off by the page's, ms, and how long they take to come to rest, ms. */
-export async function bringUp(host: HTMLElement, rise: () => Rise): Promise<() => { named: number; rests: number }> {
+/** Once they are on their way: when they would have set off by the page's clock, ms, and how long after that the name stands on the Earth's edge, and all of it is at rest, ms. `follow` puts them where they are at a moment with the page scrolled so far down, px. */
+export type Named = { named: number; stands: number; rests: number; follow: (now: number, y: number) => void };
+
+/** Puts them where they will come in, out of sight. Returns what sends them off: they go by the film's clock. */
+export async function bringUp(host: HTMLElement, rise: (y?: number) => Rise): Promise<() => Named> {
   const box = host.querySelector<HTMLElement>(".intro-rise")!;
   const name = box.querySelector<HTMLElement>("p")!;
   const video = host.querySelector("video")!;
+  const reel = host.querySelector<HTMLElement>(".intro-reel")!;
   const coast = document.querySelector(".coast")!;
   let r = rise();
   // The part of the name that comes in front of the Earth, the words and the bar.
@@ -66,7 +75,8 @@ export async function bringUp(host: HTMLElement, rise: () => Rise): Promise<() =
   const feet = front.appendChild(name.cloneNode(true) as HTMLElement);
   const hero = coast.querySelector(".hero")!.cloneNode(true) as HTMLElement;
   hero.classList.remove("gone");
-  const bar = coast.querySelector(":scope > .topbar")!.cloneNode(true) as HTMLElement;
+  const own = coast.querySelector(":scope > .topbar")!;
+  const bar = own.cloneNode(true) as HTMLElement;
   const first = document.createElement("div");
   first.className = "intro-first";
   first.inert = true;
@@ -121,6 +131,36 @@ export async function bringUp(host: HTMLElement, rise: () => Rise): Promise<() =
     ];
     for (const a of sent) a.currentTime = performance.now() - named;
   };
+  /** Leaves of the film only the Earth, with the air over it. */
+  const cutSky = () => {
+    reel.style.translate = "";
+    const { left, top, width, height } = reel.getBoundingClientRect();
+    const at = (x: number, y: number) => `${((100 * (x - left)) / width).toFixed(3)}% ${((100 * (y - top)) / height).toFixed(3)}%`;
+    const [W, steps] = [window.innerWidth, 60];
+    const edge = Array.from({ length: steps + 1 }, (_, i) => {
+      const x = (1.04 * i / steps - 0.02) * W;
+      return at(x, r.edge[1] + r.drop(Math.abs(x - r.edge[0])) - AIR / r.km);
+    });
+    reel.style.clipPath = `polygon(${edge.join()}, ${at(1.02 * W, 2 * window.innerHeight)}, ${at(-0.02 * W, 2 * window.innerHeight)})`;
+  };
+  /** Somebody goes on. Once the page has moved they are moved from here, a picture at a time. */
+  let along = false;
+  const follow = (now: number, y: number) => {
+    if (!reel.style.clipPath) cutSky();
+    if (!along && y <= 0) return;
+    along = true;
+    for (const a of sent.splice(0)) a.cancel();
+    const time = Math.min(r.rests, Math.max(0, (now - named) / 1000));
+    const s = rise(y);
+    const sunk = s.edge[1] - r.edge[1];
+    box.style.translate = reel.style.translate = `0 ${sunk.toFixed(2)}px`;
+    name.style.transform = across(s.top(time) - sunk);
+    feet.style.transform = across(s.top(time) - r.line);
+    front.style.opacity = `${Math.max(FAINT, s.near(time))}`;
+    for (const el of words) el.style.opacity = `${Math.max(FAINT, s.words(time))}`;
+    bar.style.opacity = "1";
+    for (const state of ["data-top", "data-solid"]) bar.toggleAttribute(state, own.hasAttribute(state));
+  };
   // In a window that changes size on the way they are laid out again, and go on from where they are.
   let shape = `${window.innerWidth} ${host.clientHeight}`;
   const again = () => {
@@ -131,7 +171,8 @@ export async function bringUp(host: HTMLElement, rise: () => Rise): Promise<() =
     r = rise();
     const laid = coast.querySelector<HTMLElement>(".hero")!.style;
     for (const p of ["--top-y", "--band-y"]) hero.style.setProperty(p, laid.getPropertyValue(p));
-    void cut().then(() => named && send());
+    reel.style.clipPath = "";
+    void cut().then(() => named && !along && send());
   };
   window.addEventListener("resize", again);
   return () => {
@@ -149,6 +190,6 @@ export async function bringUp(host: HTMLElement, rise: () => Rise): Promise<() =
       edge.startTime = Number(document.timeline.currentTime) - since();
     };
     send();
-    return { named, rests: r.rests * 1000 };
+    return { named, stands: r.stands * 1000, rests: r.rests * 1000, follow };
   };
 }

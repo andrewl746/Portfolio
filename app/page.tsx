@@ -80,17 +80,12 @@ function Coast() {
 
 // The flight up from the desk that opens the page lies over all of the above,
 // and outside it: while the page loads nothing in it can be pressed, and the
-// flight's own button can. After both comes one small sample of each kind of
-// drawing a browser is slow to do for the first time, too faint to see
-// (.m-firsts in globals.css).
+// flight's own button can.
 export default function Home() {
   return (
     <>
       <Intro />
       <Coast />
-      <div className="m-firsts" aria-hidden="true">
-        <i /><i /><i /><i />
-      </div>
     </>
   );
 }

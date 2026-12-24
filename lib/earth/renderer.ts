@@ -227,6 +227,10 @@ const breath = () =>
     };
     port2.postMessage(null);
   });
+/** Whether the graphics chip has taken a strip is looked at so many times in a
+ *  row, then every few ms, and for so long, ms, at most. (One that never says
+ *  so is not asked again.) */
+const TAKEN = { looks: 40, most: 250 };
 
 /** `gently` is for a page with something moving on it already (lib/intro): it
  *  gets ready in small steps, since whatever holds the graphics chip up holds
@@ -251,6 +255,7 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
   let disposed = false;
   let generation = 0; // goes up when the context is rebuilt, so late map loads from before it are dropped
   let set: Promise<boolean> = Promise.resolve(true); // whether it could be set up, once that is known
+  let sharp: [number, number] | null = null; // how finely it reads a map seen at a slant. Asked for at the start: asking waits for the graphics chip, which is busy later on
   let wide = 1; // the canvas's width on the page, px
 
   const settled = ([name]: [MapName, string]) => has[name] > 0 || given.has(name);
@@ -271,6 +276,18 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
     return s;
   }
 
+  /** Until the graphics chip has got as far as this. (Sent the next strip before
+   *  that, it would have the whole page wait, and on a first visit, with
+   *  everything on the screen still to work out, that was a tenth of a second.) */
+  let says = true;
+  async function reached(mark: WebGLSync | null) {
+    const since = performance.now();
+    let looks = 0;
+    do await (looks++ < TAKEN.looks ? breath() : new Promise((done) => window.setTimeout(done, 1)));
+    while (mark && says && gl!.getSyncParameter(mark, gl!.SYNC_STATUS) === gl!.UNSIGNALED && (says = performance.now() - since < TAKEN.most));
+    gl!.deleteSync(mark);
+  }
+
   /** Puts a picture in a texture of its own, a strip at a time. Null when the context has gone meanwhile. */
   async function sendUp(map: ImageBitmap, light: boolean, repeat: boolean) {
     const g = gl!;
@@ -286,15 +303,19 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
     hold();
     g.texStorage2D(g.TEXTURE_2D, Math.floor(Math.log2(Math.max(width, height))) + 1, light ? g.SRGB8_ALPHA8 : g.RGBA8, width, height);
     const rows = Math.max(1, Math.floor(STRIP / (width * 4)));
+    let sent: WebGLSync | null = null;
     for (let y = 0; y < height; y += rows) {
-      await breath();
+      await reached(sent);
       if (disposed || mine !== generation || g.isContextLost()) return null;
       hold();
       g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       g.pixelStorei(g.UNPACK_SKIP_ROWS, y);
       g.texSubImage2D(g.TEXTURE_2D, 0, 0, y, width, Math.min(rows, height - y), g.RGBA, g.UNSIGNED_BYTE, map);
       g.pixelStorei(g.UNPACK_SKIP_ROWS, 0);
+      sent = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      g.flush();
     }
+    g.deleteSync(sent);
     g.generateMipmap(g.TEXTURE_2D);
     filter(repeat);
     return tex;
@@ -307,8 +328,7 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, repeat ? g.REPEAT : g.CLAMP_TO_EDGE);
     g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
-    const aniso = g.getExtension("EXT_texture_filter_anisotropic");
-    if (aniso) g.texParameterf(g.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, g.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number));
+    if (sharp) g.texParameterf(g.TEXTURE_2D, ...sharp);
   }
 
   // One map after another.
@@ -418,6 +438,8 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
     has = { uBase: 0, uNightG: 0, uNightR: 0, uDay: 0 };
     given = new Set();
     textures = [];
+    const slant = g.getExtension("EXT_texture_filter_anisotropic");
+    sharp = slant && [slant.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, g.getParameter(slant.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number)];
     // Bigger maps only where the screen can show them. A phone or a tablet
     // gets the small ones whatever its pixel density: a quarter of the
     // graphics memory (which is what makes a mobile browser drop a page) and

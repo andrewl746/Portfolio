@@ -218,8 +218,8 @@ export function createStage({
   holdFor: () => number;
   /** The film that opens the page, for a visit that has one (lib/intro). */
   flight: Flight | null;
-  /** The name's way up, for the pose that was asked for last. */
-  rise: () => Rise;
+  /** The name's way up, for the pose that was asked for last: with the page scrolled so far down, or as it opens. */
+  rise: (y?: number) => Rise;
   /** The page is on show already, without the scene. */
   late: boolean;
   /** Called whenever the Earth has all it needs, once the page is open. */
@@ -644,9 +644,10 @@ export function createStage({
         check();
       });
   }
-  /** The first screen's camera, whatever the page is doing: where the film ends. */
-  const firstView = () => {
-    const shot = pose({ W, H, y: 0, max: 1, p: 0, time: 0, portrait: H > W, gl: earth.ok, since: 0, sharp: true, fresh: false, now: 0 });
+  /** The first screen's camera, whatever the page is doing: where the film ends. Or the one with the page scrolled so far down. */
+  const view = (y = 0) => {
+    const max = y ? Math.max(1, document.documentElement.scrollHeight - H) : 1;
+    const shot = pose({ W, H, y, max, p: clamp01(y / max), time: 0, portrait: H > W, gl: earth.ok, since: 0, sharp: true, fresh: false, now: performance.now() });
     const [cx, cy] = centreFor(shot.C, shot.fwd, shot.roll, shot.f, shot.apex[0], shot.apex[1]);
     return { C: shot.C, fwd: shot.fwd, f: shot.f, cx, cy };
   };
@@ -789,11 +790,15 @@ export function createStage({
     check();
   };
   if (still || !earth.ok) flight?.giveUp();
-  const name = () => {
-    firstView();
-    return rise();
+  const name = (y?: number) => {
+    view(y);
+    return rise(y);
   };
-  flight?.join({ end: firstView, name, open: begin, fetched: earth.fetched() });
+  const fetched = earth.fetched();
+  let mapsIn = false;
+  fetched.then(() => (mapsIn = true));
+  const whole = () => mapsIn && fontsIn && plateIn() >= 1 && shots() >= 1;
+  flight?.join({ end: () => view(), name, open: begin, fetched, whole });
   // The finale image is fetched now, with the rest, and after the maps have
   // been asked for: they are what the first screen needs.
   if (!asleep) {

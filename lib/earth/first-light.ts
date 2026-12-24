@@ -106,6 +106,12 @@ export type FirstLight = {
 const EMBER: Vec3 = [224, 69, 95];
 const LIT: Vec3 = [255, 224, 200];
 
+/** How strong a stroke has to be to lift what is under it from one strength to
+ *  another. The fades along a line are made of strokes over each other: for a
+ *  gradient, a browser that is new here stops the whole screen for a quarter
+ *  of a second, to work out how to draw one. */
+export const lift = (from: number, to: number) => (to - from) / (1 - from);
+
 /** The line itself, from where it stood to where the Earth's edge is. */
 export function drawFirstLight(c: CanvasRenderingContext2D, { W, since, from, apexY, drop }: FirstLight) {
   const gone = 1 - smoothstep(0.62, 1.15, since);
@@ -118,25 +124,33 @@ export function drawFirstLight(c: CanvasRenderingContext2D, { W, since, from, ap
   const y0 = mix(from.y, apexY, bend);
   const heat = smoothstep(0.02, 0.42, since);
   const rgb = [0, 1, 2].map((i) => Math.round(mix(EMBER[i], LIT[i], heat))).join(",");
-  const path = new Path2D();
   const N = 112;
-  for (let i = 0; i <= N; i++) {
+  const line = Array.from({ length: N + 1 }, (_, i): [number, number] => {
     const dx = mix(left, right, i / N);
-    const x = W / 2 + dx;
-    const y = y0 + drop(Math.abs(dx)) * bend;
-    if (i === 0) path.moveTo(x, y);
-    else path.lineTo(x, y);
+    return [W / 2 + dx, y0 + drop(Math.abs(dx)) * bend];
+  });
+  // Brightest in the middle, thinning out to nothing at its ends: each stroke
+  // is a little shorter than the one under it, and brings it up to `to`.
+  const edge = mix(1, 0, smoothstep(0, 0.3, since));
+  const side = mix(1, 0.8, heat);
+  const bright = (t: number) => (t < 0.32 ? mix(edge, side, t / 0.32) : mix(side, 1, (t - 0.32) / 0.18));
+  const STEP = 2;
+  const strokes: { path: Path2D; to: number }[] = [];
+  for (let i = 0; i < N / 2; i += STEP) {
+    const path = new Path2D();
+    for (let j = i; j <= N - i; j++) path.lineTo(...line[j]);
+    strokes.push({ path, to: bright((i + STEP / 2) / N) });
   }
-  // Brightest in the middle, thinning out to nothing at its ends.
-  const shade = (a: number) => {
-    const g = c.createLinearGradient(W / 2 + left, 0, W / 2 + right, 0);
-    const edge = mix(1, 0, smoothstep(0, 0.3, since));
-    g.addColorStop(0, `rgba(${rgb},${(a * edge).toFixed(3)})`);
-    g.addColorStop(0.32, `rgba(${rgb},${(a * mix(1, 0.8, heat)).toFixed(3)})`);
-    g.addColorStop(0.5, `rgba(${rgb},${a.toFixed(3)})`);
-    g.addColorStop(0.68, `rgba(${rgb},${(a * mix(1, 0.8, heat)).toFixed(3)})`);
-    g.addColorStop(1, `rgba(${rgb},${(a * edge).toFixed(3)})`);
-    return g;
+  const stroke = (a: number, by: (from: number, to: number) => number) => {
+    let was = 0;
+    strokes.forEach(({ path, to }, i) => {
+      const add = by(a * was, a * to);
+      // (less than one of the screen's 255 steps waits for the next)
+      if (add < 1 / 255 && (i < strokes.length - 1 || add < 0.5 / 255)) return;
+      c.strokeStyle = `rgba(${rgb},${add.toFixed(4)})`;
+      c.stroke(path);
+      was = to;
+    });
   };
   c.save();
   c.lineCap = "round";
@@ -144,12 +158,10 @@ export function drawFirstLight(c: CanvasRenderingContext2D, { W, since, from, ap
   c.globalCompositeOperation = "lighter";
   for (const [width, alpha] of [[22, 0.035], [11, 0.07], [5, 0.14]] as const) {
     c.lineWidth = width;
-    c.strokeStyle = shade(alpha * gone * heat);
-    c.stroke(path);
+    stroke(alpha * gone * heat, (from, to) => to - from);
   }
   c.globalCompositeOperation = "source-over";
   c.lineWidth = mix(1, 1.6, heat);
-  c.strokeStyle = shade(gone);
-  c.stroke(path);
+  stroke(gone, lift);
   c.restore();
 }

@@ -202,6 +202,26 @@ export function drawTrack(
   }
 }
 
+/** The ember's halo at its strongest, kept as a picture. Drawn as a gradient
+ *  each time, the first one had a browser that is new here stop the whole
+ *  screen for a quarter of a second to work out how. (Nor may the picture be
+ *  drawn by the graphics chip, for the same reason.) */
+let halo: HTMLCanvasElement | null = null;
+const HALO = 128;
+function haloPicture() {
+  if (halo) return halo;
+  halo = document.createElement("canvas");
+  halo.width = halo.height = 2 * HALO;
+  const g = halo.getContext("2d", { willReadFrequently: true })!;
+  const fade = g.createRadialGradient(HALO, HALO, 0, HALO, HALO, HALO);
+  fade.addColorStop(0, rgba(EMBER, 1));
+  fade.addColorStop(0.35, rgba(EMBER, 0.35));
+  fade.addColorStop(1, rgba(EMBER, 0));
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 2 * HALO, 2 * HALO);
+  return halo;
+}
+
 /** How much of its orbit the ember satellite's trail is, in radians. */
 const TRAIL = 0.05;
 
@@ -241,15 +261,9 @@ export function drawHero(
   if (here.clearance < -2) return;
   const lit = lightAs ?? here.sun;
   const r = (9 + 9 * lit + 16 * glint) * k;
-  const halo = c.createRadialGradient(here.x, here.y, 0, here.x, here.y, r);
-  const glow = (0.32 + 0.3 * lit + 0.35 * glint) * air * alpha;
-  halo.addColorStop(0, rgba(EMBER, glow));
-  halo.addColorStop(0.35, rgba(EMBER, glow * 0.35));
-  halo.addColorStop(1, rgba(EMBER, 0));
-  c.fillStyle = halo;
-  c.beginPath();
-  c.arc(here.x, here.y, r, 0, Math.PI * 2);
-  c.fill();
+  c.globalAlpha = (0.32 + 0.3 * lit + 0.35 * glint) * air * alpha;
+  c.drawImage(haloPicture(), here.x - r, here.y - r, 2 * r, 2 * r);
+  c.globalAlpha = 1;
   const warm: Rgb = [240, 120, 135];
   const core: Rgb = [0, 1, 2].map((i) => Math.round(mix(mix(warm[i], SUNLIT[i], lit), EMBER[i], red))) as Rgb;
   c.fillStyle = rgba(core, (0.7 + 0.3 * lit) * air * alpha);

@@ -345,9 +345,10 @@ export default function Starfield({ variant = "classic" }: { variant?: "classic"
     document.addEventListener("visibilitychange", onVisibility);
     if (!still) raf = requestAnimationFrame(loop);
     // Where the film's sky lies is known for certain once the lettering is in.
+    // They have to be there by the time the page can be scrolled.
     let gone = false;
     if (filmed) {
-      theFlight.whenReady().then((up) => {
+      Promise.race([theFlight.whenNear(), theFlight.whenReady()]).then((up) => {
         if (!up || gone) return;
         width = 0;
         resize();

@@ -18,9 +18,12 @@
 // - A scroll key held down under the lock goes on repeating. Its repeats are
 //   swallowed for that same moment, or until the key is let go.
 //
-// A finger put down under the lock never scrolls: touch-action is fixed when
-// the finger lands. The listeners are taken off once the page is free, since
-// a wheel listener that can cancel slows scrolling down.
+// A finger put down under the lock can't scroll by itself, as what it may do
+// is settled when it lands. One that is still pulling that moment after the
+// page is free takes it along from here, and lets it run on as it goes.
+//
+// The listeners are taken off once the page is free, since a wheel listener
+// that can cancel slows scrolling down.
 
 const SCROLL_KEYS = new Set([" ", "PageDown", "PageUp", "End", "Home", "ArrowDown", "ArrowUp"]);
 /** Without a wheel event for this long, a flick's run has ended, ms. */
@@ -33,6 +36,8 @@ const GRACE = 250;
 const STRETCH = 150;
 /** Slower than this its whole pixels are too few to tell that by, px a ms. */
 const SLOW = 0.25;
+/** A finger's speed is that of about its last so many ms. What it lets go of slows to a third in this long, ms, and stops below so many px a ms. */
+const COAST = { last: 40, slows: 400, stops: 0.03 };
 
 /** A run of wheel events: when each was made, ms, and how far the run had gone by then, px. */
 type Run = { t: number; far: number }[];
@@ -57,10 +62,10 @@ declare global {
   }
 }
 
-/** Watches the scene's root (.coast) and guards the page while it says "wait", or the film that opens it is still there. */
+/** Watches the scene's root (.coast) and guards the page while it says "wait", or the film that opens it is still there and hasn't let go of it (m-free, lib/intro/gate.ts). */
 export function startLoadingLock(coast: HTMLElement): () => void {
   const html = document.documentElement;
-  const locked = () => coast.dataset.scene === "wait" || html.classList.contains("m-flight");
+  const locked = () => !html.classList.contains("m-free") && (coast.dataset.scene === "wait" || html.classList.contains("m-flight"));
   const section = () => {
     try {
       return location.hash.length > 1
@@ -90,6 +95,10 @@ export function startLoadingLock(coast: HTMLElement): () => void {
   const held = new Set<string>();
   const opts = { capture: true, passive: false } as const;
   let timer = 0;
+  // A finger that was put down under the lock: where it is, px, since when, ms,
+  // how fast it pulls, px a ms, and how far down it has taken the page, px.
+  let finger: { id: number; y: number; t: number; v: number; at: number | null } | null = null;
+  let coasting = 0;
 
   const onWheel = (e: WheelEvent) => {
     const now = performance.now();
@@ -130,6 +139,52 @@ export function startLoadingLock(coast: HTMLElement): () => void {
     window.removeEventListener("keydown", onKeyDown, opts);
     window.removeEventListener("keyup", onKeyUp, opts);
   };
+
+  const onTouchStart = (e: TouchEvent) => {
+    if (phase !== "locked") return letGo();
+    const { identifier, clientY } = e.touches[0];
+    finger = e.touches.length > 1 ? null : { id: identifier, y: clientY, t: e.timeStamp, v: 0, at: null };
+  };
+  const onTouchMove = (e: TouchEvent) => {
+    const touch = [...e.changedTouches].find((t) => t.identifier === finger?.id);
+    if (!finger || !touch) return;
+    const by = finger.y - touch.clientY;
+    const took = Math.max(1, e.timeStamp - finger.t);
+    const old = Math.exp(-took / COAST.last);
+    finger.v = old * finger.v + (1 - old) * (by / took);
+    [finger.y, finger.t] = [touch.clientY, e.timeStamp];
+    if (phase !== "locked" && performance.now() >= lifted + GRACE) pull(by);
+  };
+  const onTouchEnd = (e: TouchEvent) => {
+    if (!finger || [...e.touches].some((t) => t.identifier === finger?.id)) return;
+    if (phase === "locked") finger = null;
+    // (one that had come to a stop before it was lifted leaves the page there)
+    else if (finger.at === null || e.timeStamp - finger.t > 2 * COAST.last) letGo();
+    else runOn(performance.now());
+  };
+  /** Takes the page along by so many px. */
+  function pull(by: number) {
+    finger!.at = Math.max(0, (finger!.at ?? window.scrollY) + by);
+    window.scrollTo({ top: finger!.at, left: 0, behavior: "instant" });
+  }
+  /** It runs on once the finger is gone, slower and slower, unless something else moves the page. */
+  function runOn(was: number) {
+    coasting = requestAnimationFrame((now) => {
+      if (Math.abs(window.scrollY - finger!.at!) > 2) return letGo();
+      const took = Math.max(0, now - was);
+      pull(finger!.v * took);
+      finger!.v *= Math.exp(-took / COAST.slows);
+      if (Math.abs(finger!.v) > COAST.stops) runOn(now);
+      else letGo();
+    });
+  }
+  const touches = { touchstart: onTouchStart, touchmove: onTouchMove, touchend: onTouchEnd, touchcancel: onTouchEnd };
+  /** From here on the browser does all that by itself. */
+  function letGo() {
+    cancelAnimationFrame(coasting);
+    finger = null;
+    for (const [kind, on] of Object.entries(touches)) window.removeEventListener(kind, on as EventListener);
+  }
   /** The browser keeps the place by itself from here on. (Told so before the page has loaded, it could still put a reloaded one back.) */
   const handBack = () => {
     try {
@@ -155,6 +210,7 @@ export function startLoadingLock(coast: HTMLElement): () => void {
     const now = locked();
     if (now && phase !== "locked") {
       phase = "locked";
+      letGo(); // (should it have been free before, what was taking it along starts anew as well)
       window.clearTimeout(timer);
       try {
         history.scrollRestoration = "manual";
@@ -163,12 +219,14 @@ export function startLoadingLock(coast: HTMLElement): () => void {
       window.addEventListener("wheel", onWheel, opts);
       window.addEventListener("keydown", onKeyDown, opts);
       window.addEventListener("keyup", onKeyUp, opts);
+      for (const [kind, on] of Object.entries(touches)) window.addEventListener(kind, on as EventListener, { passive: true });
     } else if (!now && phase === "locked") {
       phase = "settle";
       lifted = performance.now();
       quiet = 0;
       toTop();
       delete window.introPlace;
+      if (!finger) letGo();
       // Looked at again and again, as a run can end without another event to
       // notice it by. (Not by the clock: after the page was busy there may be
       // some still to come.)
@@ -190,5 +248,6 @@ export function startLoadingLock(coast: HTMLElement): () => void {
     window.clearTimeout(timer);
     window.removeEventListener("load", loaded);
     unlisten();
+    letGo();
   };
 }

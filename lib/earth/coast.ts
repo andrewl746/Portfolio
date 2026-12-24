@@ -40,6 +40,8 @@ const SUNK = 0.0715;
 const PEAK = 1.3;
 const SETTLE = 0.6;
 const LIFT = 0.08;
+/** To the eye it stands up there from now on, s: to within a hundredth of its way. */
+const STANDS = 0.9;
 /** As it sets, the name sinks until the Earth covers all of it. How far that
  *  is comes from its own outline: only three places on it can be the last to
  *  go, the top of the d near the middle, the peak of the A, and the dot of
@@ -353,8 +355,8 @@ export function startCoast({
   // clear, then behind, and sets: the whole way, so that the Earth has covered
   // every letter by SET_BY, and never less than a little over its own size.
   /** Where the top of the name's box is, px down the window. */
-  const nameTop = (time: number, t: number) => {
-    const { heroY, apexY, size, under, depth } = v;
+  const nameTop = (time: number, t: number, at = v) => {
+    const { heroY, apexY, size, under, depth } = at;
     const rest = heroY + (SUNK - BASELINE) * size;
     const rise = (1 - easeOut(clamp01((time - 0.15) / (PEAK - 0.15)))) * under;
     const set = t * t * Math.max(size * 1.05, depth / (SET_BY * SET_BY)) + (apexY - heroY);
@@ -370,22 +372,24 @@ export function startCoast({
     Math.min(smoothstep(PEAK - 0.08, PEAK + 0.08, time), 1 - smoothstep(LIFT * 0.85, LIFT, t));
   /** How strongly the words round it show: they fade in as it rises, and out as it sets. */
   const wordsIn = (time: number, t: number) => (1 - smoothstep(0.06, 0.36, t)) * smoothstep(0.5, 1.7, time);
-  /** All that for the film, with the words put where they belong. */
-  const rise = (): Rise => {
-    const { size, heroY, apexY, glow } = v;
+  /** All that for the film: with the page scrolled so far down, px, or as it opens, and then with the words put where they belong. */
+  const rise = (y?: number): Rise => {
+    const at = v;
+    const t = clamp01((y ?? 0) / at.pinLen);
     const [W, H] = [lay!.W, lay!.H];
     const { C, f } = heroPose!;
     const km = Math.sqrt(dot(C, C) - RE * RE) / f;
-    place({ y: 0, time: 0 });
+    if (y === undefined) place({ y: 0, time: 0 });
     return {
-      size,
-      top: (time) => nameTop(time, 0),
-      near: (time) => nameNear(time, 0),
-      words: (time) => wordsIn(time, 0),
+      size: at.size,
+      top: (time) => nameTop(time, t, at),
+      near: (time) => nameNear(time, t),
+      words: (time) => wordsIn(time, t),
+      stands: STANDS,
       peak: PEAK,
       rests: PEAK + SETTLE,
-      line: apexY - glow,
-      edge: [W / 2, heroY],
+      line: at.apexY - at.glow,
+      edge: [W / 2, at.apexY],
       drop: limbShape(W, H, heroPose!),
       km,
     };
@@ -566,6 +570,14 @@ export function startCoast({
   // and hide the bar, and inert keeps clicks, keyboard focus and screen
   // readers off it.
   root.inert = !late;
+  // (Behind the film they are let go of sooner, a moment before the page is.
+  // Should that be called off after all, they wait for it like any others.)
+  flight?.whenNear().then(async (near) => {
+    if (!near) return;
+    root.inert = false;
+    await flight.whenOver();
+    if (flight.state === "off" && root.dataset.scene === "wait") root.inert = true;
+  });
   // The first section under the first screen, drawn once while the loading
   // line is up, too faint to see: a copy, since what waits to be scrolled to
   // would think it had been. The first scroll then has nothing new for the

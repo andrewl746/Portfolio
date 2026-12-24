@@ -11,7 +11,7 @@
 // (stage.ts), so everything here is placed with the Earth's own projection.
 import { MU } from "@/lib/earth-scene";
 import { thousands } from "@/lib/thousands";
-import { litAt } from "./first-light";
+import { lift, litAt } from "./first-light";
 import { DEG, RE, dot, ecef, len, smoothstep, unit, type Vec3 } from "./math";
 import type { Dawn } from "./renderer";
 import { BRASS, EMBER, orbitPoint, rgba, type Rgb, type Ring } from "./satellites";
@@ -33,6 +33,7 @@ const CLOSE = 260;
 const PULSE_SPEED = 120;
 const PULSE_GAP = 26;
 const PULSE_TAIL = 9;
+const PULSE_STEPS = 5;
 
 /** One frame, as the stage has it. */
 export type PassFrame = {
@@ -370,18 +371,15 @@ export function createContactPass({
             // Each pulse comes out of the satellite's glow and sinks into Waterloo's ring.
             const a = 0.9 * linkUp * smoothstep(0, 14, head) * smoothstep(0, 12, L - head);
             if (a < 0.01) continue;
-            const x0 = sat.x + ux * tail;
-            const y0 = sat.y + uy * tail;
-            const x1 = sat.x + ux * head;
-            const y1 = sat.y + uy * head;
-            const g = c.createLinearGradient(x0, y0, x1, y1);
-            g.addColorStop(0, rgba(EMBER, 0));
-            g.addColorStop(1, rgba(EMBER, a));
-            c.strokeStyle = g;
-            c.beginPath();
-            c.moveTo(x0, y0);
-            c.lineTo(x1, y1);
-            c.stroke();
+            // It fades out along its tail, in steps too small to tell.
+            for (let i = 0; i < PULSE_STEPS; i++) {
+              const from = tail + ((head - tail) * i) / PULSE_STEPS;
+              c.strokeStyle = rgba(EMBER, lift((a * Math.max(0, i - 0.5)) / PULSE_STEPS, (a * (i + 0.5)) / PULSE_STEPS));
+              c.beginPath();
+              c.moveTo(sat.x + ux * from, sat.y + uy * from);
+              c.lineTo(sat.x + ux * head, sat.y + uy * head);
+              c.stroke();
+            }
           }
         });
       }
