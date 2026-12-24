@@ -64,11 +64,12 @@ setTimeout(function(){if(!me.up&&!h.contains("m-rolling"))me.fail()},4000);setTi
 document.addEventListener("click",function(e){if(e.target.closest(".intro-skip"))me.fail()});
 })()`;
 
-/** The next ones, right after what they are about: they start the film, and let go of it. While it fades its last picture has to stay, so where it was still coming in that is kept as a picture and the rest is not fetched. It starts once enough of it is there to run to the end without a stop. Chrome and those like it say when that is. Firefox is slow to, so there it goes by how fast the film is coming in. An iPhone fetches hardly any of it before it is told to play, so Safari is told to at once. */
+/** The next ones, right after what they are about: they start the film, and let go of it. While it fades its last picture has to stay, so where it was still coming in that is kept as a picture and the rest is not fetched. It starts once enough of it is there to run to the end without a stop. Chrome and those like it say when that is. Firefox is slow to, so there it goes by how fast the film is coming in. An iPhone fetches hardly any of it before it is told to play, so Safari is told to at once. Chrome also waits until the first of the page is really on the screen. In a browser that hasn't drawn this page before that takes a quarter of a second in which nothing on the screen can move, and over a fast line the film was there sooner, began in the middle of it and jumped. (On a mobile connection it fetches a film ahead of time only if that starts by itself, so there it does. No such line is quick enough for the jump.) */
 export const ROLL = `(function(){
 var me=window.intro;if(!me)return;
-var h=document.documentElement.classList,host=document.querySelector(".intro"),v=host.querySelector("video"),
+var h=document.documentElement.classList,host=document.querySelector(".intro"),v=host.querySelector("video"),c=navigator.connection,
 go=function(){var p=h.contains("m-flight")&&v.play();if(p)p.catch(function(e){if(e.name==="NotAllowedError")me.fail()})},
+drawn=function(n){if(n>60||performance.getEntriesByName("first-contentful-paint").length)go();else setTimeout(drawn,16,n+1)},
 at=function(){var t=v.currentTime+${FROM},p=t<1.9?"desk":t<5.8?"street":t<7.5?"sky":"earth";if(v.currentTime>0&&host.dataset.part!==p)host.dataset.part=p},
 see=function(){v.requestVideoFrameCallback(function(n,m){if(m.mediaTime>0)h.add("m-rolling");else see()})},
 start=function(){
@@ -76,7 +77,7 @@ if(!h.contains("m-flight"))return;
 v.src=me.film;
 if(/^Apple/.test(navigator.vendor))return go();
 me.asked=performance.now();
-if(navigator.connection)return v.addEventListener("canplaythrough",go,{once:true});
+if(c)return v.addEventListener("canplaythrough",function(){drawn(0)},{once:true});
 var ask=setInterval(function(){
 var b=v.buffered,got=b.length?b.end(0):0,ok=v.readyState>3||got>=1&&got>=1.35*(performance.now()-me.asked)/1000;
 if(ok)go();if(ok||!v.getAttribute("src"))clearInterval(ask)},50)};
@@ -90,6 +91,7 @@ if(/winter|christmas|lunar|spring/.test(me.film))host.dataset.pale="";
 v.addEventListener("timeupdate",at);
 v.addEventListener("error",function(){if(v.getAttribute("src"))me.fail()});
 if(v.requestVideoFrameCallback)see();else v.addEventListener("timeupdate",function(){if(v.currentTime>0)h.add("m-rolling")});
-v.muted=v.defaultMuted=v.autoplay=true;v.preload="auto";
+v.muted=v.defaultMuted=true;v.preload="auto";
+v.autoplay=!c||c.type==="cellular";
 if(document.hidden)document.addEventListener("visibilitychange",start,{once:true});else start();
 })()`;
