@@ -172,9 +172,14 @@ export class Flight {
     while (this.holds) await new Promise<void>((done) => this.told.push(done));
   }
 
-  /** And it has the graphics chip to itself until it has come to rest, or, called off, until it has faded: this resolves then, for all that would have made it stumble. At once where there is none. */
-  async whenAtRest() {
+  /** And it has the graphics chip to itself for as long as anything moves: this resolves once all is at rest, or it is called off, for whatever has to go up there. At once where there is none. */
+  async whenStill() {
     while (this.holds && !this.rested) await new Promise<void>((done) => this.told.push(done));
+  }
+
+  /** The same, and called off it has until it has faded, for all that would have made it stumble. */
+  async whenAtRest() {
+    await this.whenStill();
     if (!this.rested) await this.faded;
   }
 

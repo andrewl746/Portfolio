@@ -217,14 +217,27 @@ const LOST = 3000;
 
 /** How much of a map goes up to the graphics chip at a time when it is done gently, bytes: a couple of thousandths of a second's work. */
 const STRIP = 3 << 20;
+/** Between two of those whatever else is waiting goes first. (A timer would take 4 ms each time, and there are three dozen of them.) */
+const breath = () =>
+  new Promise<void>((done) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      done();
+    };
+    port2.postMessage(null);
+  });
 
 /** `gently` is for a page with something moving on it already (lib/intro): it
  *  gets ready in small steps, since whatever holds the graphics chip up holds
  *  up everything on the screen. It then only learns afterwards that a browser
  *  can't draw the Earth, and calls this if so. Where something else goes
  *  first, `after` says when it is done: with the connection, and then the maps
- *  are fetched one at a time until it is all over, and with the graphics chip. */
-export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => void) | null = null, after: { fetch: Promise<void>; over: Promise<void>; draw: Promise<void> } | null = null): EarthRenderer {
+ *  are fetched one at a time until it is all over, and with the graphics chip,
+ *  for the maps to go up to it and then for all the rest. (They are kept
+ *  unpacked until then: a hundred megabytes going up now and then stops every
+ *  picture on the screen for a tenth of a second, however small the strips.) */
+export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => void) | null = null, after: { fetch: Promise<void>; over: Promise<void>; send: Promise<void>; draw: Promise<void> } | null = null): EarthRenderer {
   const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false });
   if (!gl) return NONE;
 
@@ -274,7 +287,7 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
     g.texStorage2D(g.TEXTURE_2D, Math.floor(Math.log2(Math.max(width, height))) + 1, light ? g.SRGB8_ALPHA8 : g.RGBA8, width, height);
     const rows = Math.max(1, Math.floor(STRIP / (width * 4)));
     for (let y = 0; y < height; y += rows) {
-      await new Promise((done) => window.setTimeout(done, 0));
+      await breath();
       if (disposed || mine !== generation || g.isContextLost()) return null;
       hold();
       g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -319,7 +332,8 @@ export function createEarthRenderer(canvas: HTMLCanvasElement, gently: (() => vo
     const before = turn;
     const up = (async () => {
       await before;
-      return sendUp(map, light, repeat);
+      await after?.send;
+      return disposed || mine !== generation ? null : sendUp(map, light, repeat);
     })();
     turn = up.catch(() => {});
     const tex = await up;

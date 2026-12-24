@@ -179,7 +179,7 @@ export function startCoast({
           flight.giveUp();
         }
       : null,
-    flight?.holds ? { fetch: flight.lead(), over: flight.whenOver(), draw: flight.whenAtRest() } : null,
+    flight?.holds ? { fetch: flight.lead(), over: flight.whenOver(), send: flight.whenStill(), draw: flight.whenAtRest() } : null,
   );
   // Without WebGL2 the finale image stands in for the live Earth, and the
   // first screen is laid out for it (globals.css).
