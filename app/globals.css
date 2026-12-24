@@ -2521,7 +2521,7 @@ html.m-flight .intro[data-up] { background: none; }
 .intro-reel > div {
   position: absolute;
   inset: 0;
-  transform-origin: 45% 47%;
+  transform-origin: 50% 47%;
   animation: intro-reel 7.5s cubic-bezier(0.24, 1, 0.2, 1) both;
 }
 @keyframes intro-reel {
